@@ -1,0 +1,134 @@
+# 5. RAG pipeline
+
+## From file to passages
+
+```mermaid
+flowchart LR
+  up([Upload]) --> check{"Known file?<br/>same sha256"}
+  check -- yes --> stop([Nothing to do])
+  check -- no --> parse["<b>Parse</b><br/>text, boxes, headings,<br/>tables, page numbers"]
+  parse --> split["<b>Split</b><br/>by heading, then paragraph.<br/>Tables stay whole"]
+  split --> flag["<b>Flag</b><br/>instruction-like text"]
+  flag --> embed["<b>Embed</b><br/>local model, in batches"]
+  embed --> store[("<b>Store</b><br/>one transaction")]
+  store --> live([Version goes live])
+  parse -. fails .-> bad["Job failed,<br/>reason shown to owner"]
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  class parse,split,flag,embed,store core
+  class up,live mark
+```
+
+A version goes live only when every passage is stored. Readers never search half a document.
+
+### Splitting rules
+
+| Rule | Reason |
+| --- | --- |
+| Start a new passage at each heading | A citation should land on one topic |
+| Aim for 80 to 300 tokens, never over 450 | The embedding model reads up to 512 tokens, and the heading needs room |
+| Never cross a page | A citation names one page |
+| Keep a table whole, with its header row | A row without its header means nothing |
+| Split an oversized table by rows and repeat the header | Same reason |
+| Add the heading path to the text that is embedded | "5. Fuel" says more than the paragraph alone |
+| No overlap | Overlap makes two passages compete for one citation. Revisit if tests show lost context |
+
+## From question to evidence
+
+```mermaid
+flowchart TB
+  q([Question]) --> scope["<b>Scope</b><br/>rows this reader may see"]
+  scope --> m["<b>By meaning</b><br/>vector distance<br/>top 40"]
+  scope --> w["<b>By words</b><br/>full-text rank<br/>top 40"]
+  m --> f["<b>Merge</b><br/>reciprocal rank fusion"]
+  w --> f
+  f -- top 20 --> r["<b>Re-rank</b><br/>question and passage<br/>read together"]
+  r -- top 6 --> g{"Enough<br/>evidence?"}
+  g -- no --> no([Refuse])
+  g -- yes --> a["<b>Answer</b><br/>Claude, citations on"]
+  a --> v{"Every claim<br/>has a valid source?"}
+  v -- yes --> ok([Show claims])
+  v -- none has --> no
+  v -- some do --> drop["Drop claims<br/>without a source"] --> ok
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  classDef grey fill:#ece6e7,stroke:#6b5b60,color:#1d1316
+  class scope,m,w,f,r,a core
+  class ok,q mark
+  class no,drop grey
+```
+
+The numbers 40, 20 and 6 are starting points. Phase 3 tunes them on the development questions only.
+
+### Why two searches
+
+| Question | By words | By meaning |
+| --- | --- | --- |
+| "clause 11" | Finds the exact number | Often misses it |
+| "How soon do people get their money back?" | Misses "Refunds are paid within seven days" | Finds it |
+
+Scores from the two searches cannot be compared, so fusion uses only positions. A passage at position `r` in a list gains `1 / (60 + r)`, and its gains are added up.
+
+```sql
+with input as (
+  select cast(:question_vector as vector) as v,
+         websearch_to_tsquery('english', :question) as q
+), meaning as (
+  select id, row_number() over (order by distance) as r
+  from (select p.id, p.embedding <=> i.v as distance
+        from passage p, input i order by distance limit 40) near
+), words as (
+  select id, row_number() over (order by score desc) as r
+  from (select p.id, ts_rank_cd(p.words, i.q) as score
+        from passage p, input i where p.words @@ i.q
+        order by score desc limit 40) hit
+)
+select id, sum(1.0 / (60 + r)) as score
+from (select * from meaning union all select * from words) both_lists
+group by id
+order by score desc
+limit 20;
+```
+
+This is a sketch, to be tested in phase 3. The final query also joins `document` to search only current versions. PostgreSQL's ranking is not BM25, which matters for rare words. If word search turns out to be the weak link, a BM25 extension is the next thing to try.
+
+## From evidence to claims
+
+Each kept passage is sent as its own document, with [custom content](https://platform.claude.com/docs/en/build-with-claude/citations) holding one block. A citation then points to a document number, and the API maps that number to a passage id. The model never sees or writes an id, so it cannot invent one.
+
+Two consequences shape the design:
+
+1. **Citations and structured outputs cannot be used together** in the Claude API. So the refusal cannot be a field in a JSON answer. It is decided before the model by the evidence gate, and after it by the citation check.
+2. **A valid pointer is not proof.** The API guarantees that a citation points to a passage it was given. It does not guarantee that the passage supports the claim. The [evaluation](08-evaluation.md) measures that separately.
+
+### Three chances to refuse
+
+```mermaid
+stateDiagram-v2
+  [*] --> Searching
+  Searching --> Refused: no readable passage matches
+  Searching --> Judging: passages found
+  Judging --> Refused: best score below the gate
+  Judging --> Writing: enough evidence
+  Writing --> Refused: answer has no valid citation
+  Writing --> Answered: at least one cited claim
+  Writing --> Quoted: model unavailable
+  Answered --> [*]
+  Quoted --> [*]
+  Refused --> [*]
+```
+
+## What the prototype does instead
+
+The prototype runs in the browser, with a stand-in for each part.
+
+| Stage | Prototype | Real system |
+| --- | --- | --- |
+| By meaning | Synonym groups and letter patterns | Embedding model |
+| By words | BM25 | PostgreSQL full-text search |
+| Merge | Reciprocal rank fusion | The same |
+| Re-rank | Share of the question's words covered | Cross-encoder or model-based re-ranker |
+| Answer | Written by hand for six questions, a quote for the rest | Claude with citations |
+| Permissions | Filter before ranking | Row-level security, plus the same filter |

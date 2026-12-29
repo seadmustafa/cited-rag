@@ -1,0 +1,304 @@
+openapi: 3.1.0
+info:
+  title: Cited RAG API
+  version: 0.1.0-draft
+  description: Draft contract. Nothing implements it yet. See ../06-api.md for the event stream rules.
+servers:
+  - url: http://localhost:8080
+security:
+  - oidc: []
+tags:
+  - name: Questions
+  - name: Documents
+paths:
+  /api/questions:
+    post:
+      tags: [Questions]
+      operationId: ask
+      summary: Ask a question and follow the search as it happens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Ask' }
+            example: { question: How often are the car deck sprinklers tested? }
+      responses:
+        '200':
+          description: >
+            Server-sent events. Each `data` line is one Event, and the `event` line repeats its `type`.
+          content:
+            text/event-stream:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Questions]
+      operationId: listQuestions
+      summary: The reader's own questions, newest first
+      parameters:
+        - { name: before, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Past questions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/QuestionRun' } }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/questions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      tags: [Questions]
+      operationId: forgetQuestion
+      summary: Delete a question and its answer
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: Documents the reader may open. Never mentions the others
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Document' } }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Documents]
+      operationId: uploadDocument
+      summary: Upload a document or a new version of one
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, groupIds]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+                documentId: { type: string, format: uuid, description: Set to add a version }
+                groupIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/pages/{number}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: version, in: query, description: Defaults to the current version, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Documents]
+      operationId: getPage
+      summary: One page with its passages and where they sit
+      responses:
+        '200':
+          description: Page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/file:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Documents]
+      operationId: getFile
+      summary: The original file
+      responses:
+        '200':
+          description: File
+          content:
+            application/octet-stream: {}
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/grants:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Documents]
+      operationId: replaceGrants
+      summary: Replace the groups that may open a document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [groupIds]
+              properties:
+                groupIds: { type: array, items: { type: string, format: uuid } }
+      responses:
+        '204': { description: Replaced. Applies from the next query }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/jobs/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Documents]
+      operationId: getJob
+      summary: Progress of an upload
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    oidc:
+      type: openIdConnect
+      openIdConnectUrl: http://localhost:8081/.well-known/openid-configuration
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Problem:
+      description: Problem details, RFC 9457
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooMany:
+      description: Too many questions
+      headers:
+        Retry-After: { schema: { type: integer }, description: Seconds to wait }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Ask:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 300 }
+    Hit:
+      type: object
+      required: [passageId, rank, score]
+      properties:
+        passageId: { type: string, format: uuid }
+        rank: { type: integer, minimum: 1 }
+        score: { type: number }
+    Event:
+      oneOf:
+        - $ref: '#/components/schemas/ScopeEvent'
+        - $ref: '#/components/schemas/HitsEvent'
+        - $ref: '#/components/schemas/RerankedEvent'
+        - $ref: '#/components/schemas/ClaimEvent'
+        - $ref: '#/components/schemas/RefusalEvent'
+        - $ref: '#/components/schemas/DoneEvent'
+        - $ref: '#/components/schemas/ErrorEvent'
+    ScopeEvent:
+      type: object
+      required: [type, runId, readablePages]
+      properties:
+        type: { const: scope }
+        runId: { type: string, format: uuid }
+        readablePages: { type: integer, description: Pages this reader can open. Withheld pages are never counted }
+    HitsEvent:
+      type: object
+      required: [type, hits]
+      properties:
+        type: { enum: [meaning, words, merged] }
+        hits: { type: array, items: { $ref: '#/components/schemas/Hit' } }
+    RerankedEvent:
+      type: object
+      required: [type, hits, kept]
+      properties:
+        type: { const: reranked }
+        hits: { type: array, items: { $ref: '#/components/schemas/Hit' } }
+        kept: { type: array, items: { type: string, format: uuid } }
+    ClaimEvent:
+      type: object
+      required: [type, position, text, passageIds, mode]
+      properties:
+        type: { const: claim }
+        position: { type: integer, minimum: 1 }
+        text: { type: string, description: Plain text. Never render it as HTML or Markdown }
+        passageIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
+        mode: { enum: [written, quoted] }
+    RefusalEvent:
+      type: object
+      required: [type, nearest]
+      properties:
+        type: { const: refusal }
+        nearest: { type: array, maxItems: 3, items: { type: string, format: uuid } }
+    DoneEvent:
+      type: object
+      required: [type, outcome, tookMs]
+      properties:
+        type: { const: done }
+        outcome: { enum: [answered, quoted, refused] }
+        tookMs: { type: integer }
+    ErrorEvent:
+      type: object
+      required: [type, problem]
+      properties:
+        type: { const: error }
+        problem: { $ref: '#/components/schemas/Problem' }
+    QuestionRun:
+      type: object
+      required: [id, question, askedAt, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string }
+        askedAt: { type: string, format: date-time }
+        outcome: { enum: [answered, quoted, refused, failed] }
+    Document:
+      type: object
+      required: [id, title, version, pages]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        version: { type: integer }
+        pages: { type: integer }
+    Page:
+      type: object
+      required: [documentId, version, number, width, height, passages]
+      properties:
+        documentId: { type: string, format: uuid }
+        version: { type: integer }
+        number: { type: integer }
+        width: { type: number }
+        height: { type: number }
+        passages: { type: array, items: { $ref: '#/components/schemas/Passage' } }
+    Passage:
+      type: object
+      required: [id, heading, text, boxes, suspicious]
+      properties:
+        id: { type: string, format: uuid }
+        heading: { type: string }
+        text: { type: string }
+        suspicious: { type: boolean, description: Holds text that reads like an instruction to an AI }
+        boxes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Box' } }
+    Box:
+      type: object
+      required: [x, y, w, h]
+      properties: { x: { type: number }, y: { type: number }, w: { type: number }, h: { type: number } }
+    Job:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        status: { enum: [waiting, processing, ready, failed] }
+        reason: { type: string, description: Set when the job failed }
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
