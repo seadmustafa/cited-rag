@@ -14,32 +14,46 @@ Everything else supports that shape. The table is dark red book cloth, so white 
 
 ```mermaid
 flowchart LR
-  L["<b>Documents</b><br/>Pages on the table,<br/>question field"]
-  P["<b>Page viewer</b><br/>One page, full size"]
-  S["<b>Search</b><br/>Same table, pages light up"]
-  R["<b>Reading</b><br/>Answer and source side by side"]
-  N["<b>No answer</b><br/>Closest pages, in grey"]
-  Q["<b>Quality</b><br/>Test questions and gate"]
+  subgraph reader["Everyone in an organisation"]
+    A["<b>Ask</b><br/>pages on the table"] -- quick --> S["<b>Search</b><br/>pages light up"]
+    A -- research --> T["<b>Steps</b><br/>several searches"]
+    S --> R["<b>Reading</b><br/>answer beside its source"]
+    T --> R
+    S --> N["<b>No answer</b><br/>closest pages, in grey"]
+  end
+  subgraph owner["Document owner"]
+    D["<b>Documents</b><br/>versions and groups"]
+    V["<b>Review</b><br/>refused and wrong"]
+  end
+  subgraph shared["Owner, auditor, administrator"]
+    Q["<b>Quality</b><br/>tests and gate"]
+  end
+  subgraph admin["Administrator"]
+    P["<b>People</b><br/>roles, groups, reasons"]
+    C["<b>Settings</b><br/>search, model, cost"]
+  end
+  subgraph audit["Auditor, administrator"]
+    G["<b>Log</b><br/>who, what, when"]
+  end
+  subgraph platform["Platform operator"]
+    O["<b>Organisations</b><br/>limits and separation"]
+  end
+  N --> V
+  R -- marked wrong --> V
+  V -- new test --> Q
+  Q -- gates --> C
 
-  L -- open a page --> P
-  P -- close --> L
-  L -- ask --> S
-  S -- evidence found --> R
-  S -- not enough evidence --> N
-  R -- ask again --> S
-  N -- ask again --> S
-  Q -- ask a test question --> S
-  L <--> Q
-
-  classDef dark fill:#64182a,stroke:#64182a,color:#fff
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef plain fill:#fff,stroke:#64182a,color:#1d1316
-  class L,S dark
+  class A,S,T core
   class R mark
-  class P,N,Q plain
+  class N,D,V,Q,P,C,G,O plain
 ```
 
-### Documents
+A person sees only the screens their roles allow. The menu has no locked entries, because a locked entry is a question the reader cannot answer.
+
+### Ask
 
 ![Document pages spread on a dark red table, some lying face down](images/library.png)
 
@@ -63,6 +77,52 @@ A refusal is a normal result, not an error. It uses grey instead of yellow, beca
 
 Each square is one test question. The number is the position of the right passage. The grid shows where a method fails, which an average hides.
 
+### Research
+
+![Three research steps, two done, while pages light up below](images/research.png)
+
+The reader turns on **Research** for a question with several parts. Each step is an ordinary search and turns yellow when it finds something. New steps can appear: here a clause refers to another clause, so that clause is read too. A step that finds nothing stays in the answer as a gap.
+
+### People
+
+![Yellow bands lead from a person through groups to the documents they can open](images/people.png)
+
+The stroke that joins a claim to its source also explains access. It runs from the person, through a group, to each document. Tick a group and the band is drawn. Untick it and the document closes. The administrator sees titles, never text. A control that is not allowed is disabled, and the reason is written out.
+
+### Documents
+
+![A document's pages joined by yellow bands to groups and to the people in them](images/documents.png)
+
+The same map, read from the other end: from the document, through groups, to people. The owner ticks a group and sees at once who gets in. An administrator sees the same bands, but the pages lie face down.
+
+![Text typed on the left becomes a page with cuts between passages](images/writing.png)
+
+A new document is cut into passages while it is being typed. Each dashed line is where one citation ends and the next begins. Text that reads like an instruction to an AI is striped before it is ever added.
+
+### Review
+
+![A refused question joined to the passage that answers it](images/review.png)
+
+A refused question lies next to the passages that came closest. The owner draws the stroke the search did not: from the question to the right passage, or to "No document answers it". The question then drops into the row of tests. If the asker may not open that page, the test expects a refusal.
+
+### Settings
+
+![Test questions on both sides of a line at 20 percent, two of them on the wrong side](images/settings.png)
+
+"Evidence threshold" is hard to explain in words, so it is drawn. Each mark is a test question, placed by the evidence found for it. The line decides who gets an answer. Drag it, and questions change sides. The ones on the wrong side are ringed, the title says what would go wrong, and Save is blocked. Below, the month fills up until the day the spending limit would be reached.
+
+### Log
+
+![A day of activity, one lane for each person, with one entry opened](images/log.png)
+
+A day is a set of lanes, one for each person. Shape shows the kind of entry, so colour is never the only signal. The full list below can be searched and copied. The administrator gets the same lanes without the text of any question.
+
+### Organisations
+
+![Two organisations as separate groups of face-down pages, some of them lit](images/organisations.png)
+
+The operator watches the separation check run. Pages light up where a search lands, always inside one organisation, and the title counts the ones that crossed. Every page lies face down, because the operator may not read any of them.
+
 ## Motion
 
 Each movement answers a question the reader has. If it answers none, it is not there.
@@ -75,6 +135,14 @@ Each movement answers a question the reader has. If it answers none, it is not t
 | Kept pages rise and take a number | What was chosen, in what order? | 550 ms |
 | A page flies from the table to the reading view | Where did this source come from? | 720 ms |
 | The stroke runs from claim to passage | Which words support this sentence? | About 1 second in three parts |
+| A menu marker slides, the screen turns | Where am I now? | 220 ms, short because the page cannot be clicked meanwhile |
+| A preview page flies to the document's place | What did my text become? | 720 ms |
+| Test questions change sides | What does this setting do? | 400 ms |
+| A settled question drops into the tests | Where did it go? | 700 ms |
+| The day plays from left to right | In what order did it happen? | 1.4 s |
+| Pages light up search by search | Do organisations stay apart? | about 5 s, can be repeated |
+| Bands run from a person to documents | Why can this person open that? | 450 ms in two parts |
+| A research step fills yellow | Which part is answered? | 550 ms |
 | Ranking lines draw from left to right | How did a passage move up or down? | 1 second |
 
 ```mermaid
@@ -121,16 +189,22 @@ Rules:
 
 | State | What the reader sees |
 | --- | --- |
-| First visit | The full table, with six questions to try |
+| First visit | The full table, with questions to try |
 | Searching | Five steps with counts, and a way to skip |
 | Written answer | Claims, each with its source |
 | Quoted answer | The best passage word for word, labelled as a quote |
 | Refusal with near misses | Up to three closest pages, in grey |
 | Refusal with nothing close | One sentence, no page |
 | Planted instruction | A dashed note under the answer and on the page |
-| Reader changed | The same question is asked again with the new permissions |
-| Connection lost *(phase 5)* | Claims already received stay, with a retry |
-| Model unavailable *(phase 5)* | The best passages, quoted, with a note |
+| Person changed | The same question is asked again with the new permissions |
+| Research gap | The step, with "Not answered by the documents you can read" |
+| Action not allowed | A disabled control and the reason in words |
+| Failed file | What went wrong, and what the file needs |
+| Suspended account or organisation | One sentence, all pages face down |
+| No test questions yet | How to get the first ones |
+| Over the spending limit *(phase 7)* | Quotes instead of written answers, with the reason |
+| Connection lost *(phase 6)* | Claims already received stay, with a retry |
+| Model unavailable *(phase 6)* | The best passages, quoted, with a note |
 
 ## Accessibility
 
@@ -139,4 +213,4 @@ Rules:
 - Search progress is announced through a live region.
 - On narrow screens the source page sits under the answer. The stroke is hidden there, and both ends stay highlighted.
 
-The prototype has not had a screen-reader test yet. It is planned in phase 6.
+The prototype has not had a screen-reader test yet. It is planned in phase 8.

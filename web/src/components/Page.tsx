@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { docById, passageById } from '../engine';
+import { docById, passageById, passageId } from '../engine';
 import type { Block } from '../engine/types';
 
 export type Mark = 'meaning' | 'words' | 'both' | 'cited';
@@ -58,11 +58,12 @@ function Passage({ block, id, mark, target }: { block: Block; id: string; mark?:
 
 export function Page({ docId, page, marks, target }: Props) {
   const doc = docById.get(docId)!;
+  const [title, subtitle] = (doc.version === 1 && head[docId]) || [doc.title, `Version ${doc.version}`];
   return (
     <article className={`page face-${doc.face}`} style={{ '--p': page } as CSSProperties}>
-      <header><strong>{head[docId][0]}</strong><span>{head[docId][1]}</span></header>
+      <header><strong>{title}</strong><span>{subtitle}</span></header>
       {doc.pages[page - 1].map((block, i) => {
-        const id = `${docId}-${page}-${i}`;
+        const id = passageId(doc, page, i);
         return <Passage key={id} id={id} block={block} mark={marks?.get(id)} target={target === id} />;
       })}
       <footer>{page} / {doc.pages.length}</footer>

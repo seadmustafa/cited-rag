@@ -4,6 +4,17 @@
 
 ```mermaid
 erDiagram
+  ORGANISATION ||--o{ APP_USER : employs
+  ORGANISATION ||--o{ READER_GROUP : has
+  ORGANISATION ||--o{ DOCUMENT : keeps
+  ORGANISATION ||--o{ USAGE_MONTH : spends
+  ORGANISATION ||--|| SEARCH_SETTINGS : uses
+  APP_USER ||--o{ USER_ROLE : holds
+  APP_USER ||--o{ DOCUMENT : owns
+  APP_USER ||--o{ AUDIT_EVENT : causes
+  QUESTION_RUN ||--o{ RESEARCH_STEP : "may have"
+  QUESTION_RUN ||--o| REVIEW_ITEM : "may need"
+  REVIEW_ITEM ||--o| TEST_QUESTION : becomes
   APP_USER ||--o{ GROUP_MEMBER : "belongs to"
   READER_GROUP ||--o{ GROUP_MEMBER : has
   READER_GROUP ||--o{ DOCUMENT_GRANT : "is granted"
@@ -19,8 +30,52 @@ erDiagram
   PASSAGE ||--o{ RUN_HIT : "appears in"
   PASSAGE ||--o{ CLAIM : supports
 
+  ORGANISATION {
+    uuid id PK
+    text name
+    boolean active
+    numeric monthly_limit
+  }
+  APP_USER {
+    uuid id PK
+    uuid org_id FK "empty for the operator"
+    text subject "from the identity provider"
+    text status "invited, active, suspended"
+  }
+  USER_ROLE {
+    uuid user_id FK
+    text role "owner, auditor, admin, operator"
+  }
+  AUDIT_EVENT {
+    bigint id PK
+    uuid org_id FK
+    uuid actor_id FK
+    text kind
+    jsonb detail
+    timestamptz at
+  }
+  RESEARCH_STEP {
+    uuid run_id FK
+    int position
+    text question
+    text because
+    text state
+  }
+  REVIEW_ITEM {
+    uuid id PK
+    uuid run_id FK
+    text why "refused, rated wrong, source replaced"
+  }
+  TEST_QUESTION {
+    uuid id PK
+    uuid org_id FK
+    text question
+    uuid expected_passage_id FK "empty means refuse"
+  }
   DOCUMENT {
     uuid id PK
+    uuid org_id FK
+    uuid owner_id FK
     text title
     uuid current_version_id FK
     timestamptz archived_at
@@ -85,10 +140,13 @@ erDiagram
   }
 ```
 
-Three choices to notice:
+The diagram leaves out `org_id` where it can be reached through a parent. In the database every table below has it, so each policy is a plain comparison.
+
+Four choices to notice:
 
 - **`PASSAGE_BOX`** stores where a passage sits on its page. The yellow stroke needs a place to land, so position is saved during ingestion, not guessed later.
 - **`DOCUMENT_VERSION`** means a new upload never breaks an old citation. Search uses the current version. Old claims keep pointing to the version they came from.
+- **`TEST_QUESTION`** points at a passage of one version. When that version is replaced, the question returns to review instead of silently passing or failing.
 - **`config_hash`** ties each answer to the exact prompt, models and settings that produced it.
 
 ## Core tables
@@ -98,6 +156,7 @@ create extension if not exists vector;
 
 create table passage (
   id           uuid primary key,
+  org_id       uuid not null references organisation(id),
   document_id  uuid not null references document(id) on delete cascade,
   page_id      uuid not null references page(id) on delete cascade,
   position     int  not null,
@@ -126,27 +185,61 @@ set local hnsw.iterative_scan = strict_order;
 
 ## Permissions in the database
 
+First, a grant across organisations cannot be stored. The foreign keys carry the organisation with them:
+
 ```sql
+create table document_grant (
+  org_id      uuid not null,
+  document_id uuid not null,
+  group_id    uuid not null,
+  primary key (document_id, group_id),
+  foreign key (document_id, org_id) references document (id, org_id) on delete cascade,
+  foreign key (group_id, org_id)    references reader_group (id, org_id) on delete cascade
+);
+```
+
+Then every row is filtered by organisation first, and by group or ownership second:
+
+```sql
+create function app_org() returns uuid language sql stable
+  return nullif(current_setting('app.org_id', true), '')::uuid;
+create function app_user_id() returns uuid language sql stable
+  return nullif(current_setting('app.user_id', true), '')::uuid;
+
 alter table document enable row level security;
 alter table document force  row level security;
 alter table passage  enable row level security;
 alter table passage  force  row level security;
 
-create policy document_reader on document for select to app_reader
-using (exists (
-  select 1
-  from document_grant g
-  join group_member m on m.group_id = g.group_id
-  where g.document_id = document.id
-    and m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
-));
+create policy same_org on document as restrictive for all to app_reader
+using (org_id = app_org());
+create policy same_org on passage as restrictive for all to app_reader
+using (org_id = app_org());
 
--- The subquery on document is itself filtered by the policy above.
-create policy passage_reader on passage for select to app_reader
+create policy readable on document for select to app_reader
+using (
+  owner_id = app_user_id()
+  or exists (
+    select 1
+    from document_grant g
+    join group_member m on m.group_id = g.group_id
+    where g.document_id = document.id
+      and m.user_id = app_user_id()
+  )
+);
+
+-- The subquery on document is itself filtered by the policies above.
+create policy readable on passage for select to app_reader
 using (exists (select 1 from document d where d.id = passage.document_id));
 ```
 
-The API connects as `app_reader`, which owns no tables and cannot bypass row security. Each request opens a transaction and runs `select set_config('app.user_id', ?, true)`. The setting ends with the transaction, so a pooled connection cannot carry one reader's rights to the next. If it is missing, the policy matches nothing and the search is empty.
+A *restrictive* policy must hold in addition to the others. Adding a generous policy later cannot open a path between organisations.
+
+The API connects as `app_reader`, which owns no tables and cannot bypass row security. Each request opens a transaction, checks that the person and the organisation are active, and sets `app.user_id` and `app.org_id` for that transaction only. A pooled connection cannot carry one person's rights to the next. If a setting is missing, nothing matches and the search is empty.
+
+Administrators need titles and status for documents they cannot read. They get them from a view with exactly those columns, not from a wider policy on `document` or `passage`.
+
+The log has its own role with permission to insert and nothing else. No role used by the API can update or delete an entry.
 
 `page`, `passage_box`, `document_version`, `question_run`, `run_hit` and `claim` follow the same pattern. Ingestion uses a separate role with write access.
 
@@ -157,6 +250,8 @@ The API connects as `app_reader`, which owns no tables and cannot bypass row sec
 | Original files and versions | Until the document is deleted | Citations point to them |
 | Questions and claims | 90 days, or until the reader deletes them | History and debugging |
 | Ranking details | 30 days | Only useful for debugging |
+| Log entries | 2 years, set by each organisation | Audit. If a reader deletes a question, its text goes and the entry stays |
+| Token counts | 13 months | Limits, and comparison with last year |
 | Evaluation results | Always | They show quality over time |
 
 Deleting a document removes its passages, and claims that used it show "source removed" instead of the text.

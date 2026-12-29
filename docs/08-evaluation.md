@@ -30,6 +30,8 @@ Each stage has its own metric, so a bad result shows where to look.
 | Citation validity | Citations that match a passage the model was given | exactly 1.00 |
 | Support | Claims that their passage really supports | Set after the first baseline |
 | Expected facts | Required facts found in the answer | Set after the first baseline |
+| Research coverage | Parts of a hard question answered with a source | Better than one search on the same questions |
+| Research gaps | Parts that cannot be answered and are shown as gaps | at least 0.90 |
 
 The last two have no number yet on purpose. A target chosen before the first measurement would be a guess.
 
@@ -40,6 +42,7 @@ The last two have no number yet on purpose. A target chosen before the first mea
 | Direct | 40 | "How often are the car deck sprinklers tested?" |
 | Reworded, no shared words | 30 | "I feel unwell, who do I ring?" |
 | Exact term or number | 20 | "What does clause 14 say?" |
+| Several steps needed | 20 | "What does it cost to end the charter early, and what has the board decided?" |
 | Two sources needed | 20 | "Who pays for fuel if we cancel the charter?" |
 | From a table | 15 | "What do we pay when a ferry is two hours late?" |
 | No answer in the documents | 20 | "Does the company pay for dental care?" |
@@ -51,6 +54,28 @@ Each question records the reader, the right passage or none, the facts a good an
 **Development and held-out sets.** The questions are split 60 to 40. Tuning uses only the development part. The gate and the published numbers use the held-out part. Questions that inspired a fix move to development and are replaced.
 
 The prototype has 19 questions and its search was adjusted while looking at them. Its numbers show how the test works. They are not evidence of quality.
+
+## Questions come from use
+
+```mermaid
+flowchart LR
+  ask([Reader asks]) --> res{Result}
+  res -- refused --> rev["<b>Review</b><br/>by a document owner"]
+  res -- marked wrong --> rev
+  ver([New version<br/>replaces a source]) --> rev
+  rev -- "right passage, or none" --> test["<b>Test question</b>"]
+  test --> gate["<b>Gate</b>"]
+  gate --> set["Settings change"]
+  gate --> pr["Nightly run"]
+  rev -- dismissed --> x([Dropped])
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  class rev,test,gate core
+  class ask,ver mark
+```
+
+Each organisation builds its own set this way, and it stays inside that organisation. The set in this repository uses only the invented documents and guards the code. An organisation's own set guards its settings.
 
 ## In the pull request
 
@@ -93,6 +118,6 @@ Every option is run on the same questions, and one thing changes at a time.
 | Cross-encoder re-ranker | No re-ranker | Reciprocal rank rises and Q6 still holds |
 | Model-based re-ranker | Cross-encoder | It wins by enough to pay for its cost and delay |
 | Overlap between passages | No overlap | Recall rises with no loss in citation precision |
-| Model plans its own searches | One search | Two-source questions improve clearly |
+| Research mode | One search | Coverage improves clearly on questions that need several steps |
 
-If a simpler option ties, the simpler one stays. In the prototype, search by meaning alone puts the right passage first slightly more often than the full pipeline (15 of 16, against 14). That is a small tuned set, but it is exactly the kind of result this page exists to catch.
+If a simpler option ties, the simpler one stays. In the prototype, on its first 19 questions, search by meaning alone puts the right passage first slightly more often than the full pipeline (15 of 16, against 14). That is a small tuned set, but it is exactly the kind of result this page exists to catch.

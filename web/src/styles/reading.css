@@ -67,3 +67,9 @@
   .answer h1 { margin-bottom: 12px; }
   .claim { padding-block: 12px; }
 }
+
+.answer-scroll .step-name { margin: 18px clamp(18px, 3vw, 44px) 2px; font-weight: 650; }
+.step-name span { display: block; font-weight: 400; font-size: 15px; color: var(--soft); }
+.gap { margin-block: 18px 0; padding: 14px 16px; background: #ece6e7; }
+.gap b { display: block; }
+.tools button:disabled { opacity: .6; }

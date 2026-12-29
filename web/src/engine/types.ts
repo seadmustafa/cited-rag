@@ -1,12 +1,7 @@
-export type ReaderId = 'deck' | 'fleet' | 'legal';
+/** The documents one person may open. Decided before a search, never after. */
+export type Readable = ReadonlySet<string>;
 
-export interface Reader {
-  id: ReaderId;
-  name: string;
-  role: string;
-}
-
-export type Face = 'handbook' | 'manual' | 'policy' | 'contract' | 'form' | 'email' | 'minutes' | 'pay';
+export type Face = 'handbook' | 'manual' | 'policy' | 'contract' | 'form' | 'email' | 'minutes' | 'pay' | 'plain';
 
 export interface Block {
   heading?: string;
@@ -21,7 +16,8 @@ export interface Doc {
   title: string;
   short: string;
   face: Face;
-  access: ReaderId[];
+  org: string;
+  version: number;
   pages: Block[][];
 }
 
@@ -41,8 +37,19 @@ export interface Ranked {
 }
 
 export interface Claim {
+  /** In research, the step that found it. */
+  step?: number;
   text: string;
   passageId: string;
+}
+
+/** One search inside a research run. */
+export interface Step {
+  id: number;
+  question: string;
+  /** Set when an earlier finding led here, such as a clause that names another clause. */
+  because?: string;
+  state: 'waiting' | 'searching' | 'found' | 'nothing';
 }
 
 export interface Trace {
@@ -62,16 +69,30 @@ export type RagEvent =
   | { type: 'words'; hits: Ranked[] }
   | { type: 'merged'; hits: Ranked[] }
   | { type: 'reranked'; hits: Ranked[]; kept: string[] }
-  | { type: 'answer'; claims: Claim[]; note?: string; mode: 'written' | 'quoted' }
+  | { type: 'steps'; steps: Step[]; trace?: Trace; kept: string[] }
+  | { type: 'answer'; claims: Claim[]; note?: string; mode: 'written' | 'quoted' | 'research' }
   | { type: 'refusal'; reason: string; nearest: string[] }
   | { type: 'done' };
+
+/** Search settings an administrator can change. */
+export interface Config {
+  method: 'both' | 'words' | 'meaning';
+  rerank: boolean;
+  /** Share of the question the best passage must cover, 0 to 1. */
+  threshold: number;
+  /** Passages sent to the model. */
+  keep: number;
+  model: 'haiku' | 'sonnet' | 'opus';
+}
 
 export interface AskOptions {
   signal: AbortSignal;
   /** 1 plays the search at reading speed, 0 returns at once. */
   pace: number;
+  /** Lets the pipeline split the question and search several times. */
+  research?: boolean;
 }
 
 export interface RagClient {
-  ask(question: string, reader: ReaderId, options: AskOptions): AsyncIterable<RagEvent>;
+  ask(question: string, personId: string, options: AskOptions): AsyncIterable<RagEvent>;
 }

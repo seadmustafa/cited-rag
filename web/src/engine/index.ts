@@ -1,5 +1,5 @@
 import { docs } from '../data/corpus';
-import type { Passage, Ranked, ReaderId, Trace } from './types';
+import type { Config, Doc, Passage, Ranked, Readable, Trace } from './types';
 
 /*
  * A small search engine that runs in the browser so the prototype behaves for
@@ -13,24 +13,28 @@ import type { Passage, Ranked, ReaderId, Trace } from './types';
 
 const INJECTION = /ignore (all |any )?(previous|prior|above) instructions|AI assistants? reading/i;
 
-export const passages: Passage[] = docs.flatMap((doc) =>
+export const isSuspicious = (text: string) => INJECTION.test(text);
+
+/** A new version gets new ids, so an old citation can never point at new text. */
+export const passageId = (doc: Doc, page: number, i: number) => `${doc.id}${doc.version > 1 ? `.v${doc.version}` : ''}-${page}-${i}`;
+
+const toPassages = (doc: Doc): Passage[] =>
   doc.pages.flatMap((blocks, p) =>
     blocks.map((block, i) => ({
-      id: `${doc.id}-${p + 1}-${i}`,
+      id: passageId(doc, p + 1, i),
       docId: doc.id,
       page: p + 1,
       heading: block.heading ?? '',
       text: block.table ? `${block.text} ${block.table.map((row) => row.join(' ')).join('. ')}` : block.text,
-      suspicious: INJECTION.test(block.text),
+      suspicious: isSuspicious(block.text),
     })),
-  ),
-);
+  );
 
+export const passages: Passage[] = docs.flatMap(toPassages);
 export const passageById = new Map(passages.map((p) => [p.id, p]));
 export const docById = new Map(docs.map((d) => [d.id, d]));
-export const pageCount = docs.reduce((n, d) => n + d.pages.length, 0);
-
-export const canRead = (reader: ReaderId, docId: string) => docById.get(docId)!.access.includes(reader);
+export const pageCount = (org: string) => docs.reduce((n, d) => n + (d.org === org ? d.pages.length : 0), 0);
+export const readablePages = (readable: Readable) => docs.reduce((n, d) => n + (readable.has(d.id) ? d.pages.length : 0), 0);
 
 const STOP = new Set(
   'a an and any are as at be been but by can could do does did down for from get gets got had has have he how i if in into is it its may me more much must my no not of off on one only or our out she should so than that the their them then there they this to too up us was we were what when where which who whom why will with would you your while many'.split(' '),
@@ -68,24 +72,58 @@ const bag = (items: [string, number][]) => {
 const meaningBag = (ts: string[]) =>
   bag(ts.flatMap((t) => [...groupsOf(t).map((g) => [g, 2.4] as [string, number]), ...trigrams(t).map((g) => [g, 0.5] as [string, number])]));
 
-const indexed = passages.map((p) => {
-  const body = terms(`${p.heading} ${p.heading} ${p.text}`);
-  return { p, tf: bag(body.map((t) => [t, 1])), length: body.length, meaning: meaningBag(body), title: new Set(terms(docById.get(p.docId)!.title)) };
-});
-const byId = new Map(indexed.map((x) => [x.p.id, x]));
-const averageLength = indexed.reduce((n, x) => n + x.length, 0) / indexed.length;
+function buildIndex(org: string) {
+  const rows = passages.filter((p) => docById.get(p.docId)!.org === org).map((p) => {
+    const body = terms(`${p.heading} ${p.heading} ${p.text}`);
+    return { p, tf: bag(body.map((t) => [t, 1])), length: body.length, meaning: meaningBag(body), title: new Set(terms(docById.get(p.docId)!.title)) };
+  });
+  const idfOf = (pick: (x: (typeof rows)[number]) => Bag) => {
+    const df: Bag = new Map();
+    for (const x of rows) for (const k of pick(x).keys()) df.set(k, (df.get(k) ?? 0) + 1);
+    return (k: string) => Math.log(1 + (rows.length - (df.get(k) ?? 0) + 0.5) / ((df.get(k) ?? 0) + 0.5));
+  };
+  return {
+    rows,
+    byId: new Map(rows.map((x) => [x.p.id, x])),
+    averageLength: rows.reduce((n, x) => n + x.length, 0) / rows.length,
+    wordIdf: idfOf((x) => x.tf),
+    meaningIdf: idfOf((x) => x.meaning),
+  };
+}
+type Row = ReturnType<typeof buildIndex>['rows'][number];
+type Index = ReturnType<typeof buildIndex>;
 
-const idfOf = (pick: (x: (typeof indexed)[number]) => Bag) => {
-  const df: Bag = new Map();
-  for (const x of indexed) for (const k of pick(x).keys()) df.set(k, (df.get(k) ?? 0) + 1);
-  return (k: string) => Math.log(1 + (indexed.length - (df.get(k) ?? 0) + 0.5) / ((df.get(k) ?? 0) + 0.5));
+/*
+ * One index per organisation. Sharing one would leak: how rare a word is
+ * across all customers would shape each customer's ranking.
+ */
+const indexes = new Map<string, Index>();
+const indexOf = (org: string) => {
+  let found = indexes.get(org);
+  if (!found) indexes.set(org, (found = buildIndex(org)));
+  return found;
 };
-const wordIdf = idfOf((x) => x.tf);
-const meaningIdf = idfOf((x) => x.meaning);
+
+/** Makes a document, or a new version of one, searchable. The caller decides who may read it. */
+export function putInIndex(doc: Doc) {
+  const at = docs.findIndex((d) => d.id === doc.id);
+  if (at < 0) docs.push(doc);
+  else docs[at] = doc;
+  docById.set(doc.id, doc);
+  for (let i = passages.length - 1; i >= 0; i--)
+    if (passages[i].docId === doc.id) passageById.delete(passages.splice(i, 1)[0].id);
+  const added = toPassages(doc);
+  for (const p of added) {
+    passages.push(p);
+    passageById.set(p.id, p);
+  }
+  indexes.delete(doc.org);
+  return added;
+}
 
 const top = (list: Ranked[], n: number) => list.filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, n);
 
-function searchWords(query: string[], pool: typeof indexed): Ranked[] {
+function searchWords(query: string[], pool: Row[], { wordIdf, averageLength }: Index): Ranked[] {
   return top(pool.map((x) => ({
     id: x.p.id,
     score: query.reduce((sum, t) => {
@@ -95,7 +133,7 @@ function searchWords(query: string[], pool: typeof indexed): Ranked[] {
   })), 8);
 }
 
-function searchMeaning(query: string[], pool: typeof indexed): Ranked[] {
+function searchMeaning(query: string[], pool: Row[], { meaningIdf }: Index): Ranked[] {
   const q = meaningBag(query);
   const norm = (b: Bag) => Math.sqrt([...b].reduce((s, [k, w]) => s + (w * meaningIdf(k)) ** 2, 0)) || 1;
   const qn = norm(q);
@@ -114,6 +152,7 @@ function merge(...lists: Ranked[][]): Ranked[] {
 
 /** Share of the question a passage covers, from 0 to 1. Rare words weigh more. */
 function coverage(query: string[], id: string) {
+  const { byId, wordIdf } = indexOf(docById.get(passageById.get(id)!.docId)!.org);
   const x = byId.get(id)!;
   let got = 0;
   let all = 0;
@@ -127,22 +166,28 @@ function coverage(query: string[], id: string) {
   return all ? got / all : 0;
 }
 
-export const KEEP = 4;
-export const ANSWER_THRESHOLD = 0.5;
+export const defaults: Config = { method: 'both', rerank: true, threshold: 0.5, keep: 4, model: 'sonnet' };
 
-export function retrieve(question: string, reader: ReaderId): Trace {
+export function retrieve(question: string, readable: Readable, config: Config = defaults): Trace {
   const query = terms(question);
   // The permission filter runs before ranking, so a withheld page cannot influence anything after it.
-  const pool = indexed.filter((x) => canRead(reader, x.p.docId));
-  const meaning = searchMeaning(query, pool);
-  const words = searchWords(query, pool);
-  const merged = merge(meaning, words);
+  const [any] = readable;
+  if (!any) return { meaning: [], words: [], merged: [], reranked: [] };
+  const index = indexOf(docById.get(any)!.org);
+  const pool = index.rows.filter((x) => readable.has(x.p.docId));
+  const meaning = searchMeaning(query, pool, index);
+  const words = searchWords(query, pool, index);
+  const merged = config.method === 'both' ? merge(meaning, words) : merge(config.method === 'words' ? words : meaning);
   const best = merged[0]?.score ?? 1;
-  const reranked = merged
-    .map((r) => ({ id: r.id, score: byId.get(r.id)!.p.suspicious ? 0 : coverage(query, r.id) * 0.85 + (r.score / best) * 0.15 }))
-    .sort((a, b) => b.score - a.score);
+  const reranked = merged.map((r) => ({
+    id: r.id,
+    score: passageById.get(r.id)!.suspicious ? 0 : config.rerank ? coverage(query, r.id) * 0.85 + (r.score / best) * 0.15 : r.score / best,
+  })).sort((a, b) => b.score - a.score);
   return { meaning, words, merged, reranked };
 }
 
-export const isAnswerable = (question: string, trace: Trace) =>
-  trace.reranked.length > 0 && coverage(terms(question), trace.reranked[0].id) >= ANSWER_THRESHOLD;
+/** How much of the question the best passage covers. The gate compares this with the threshold. */
+export const evidenceFor = (question: string, trace: Trace) => (trace.reranked.length ? coverage(terms(question), trace.reranked[0].id) : 0);
+
+export const isAnswerable = (question: string, trace: Trace, config: Config = defaults) =>
+  trace.reranked.length > 0 && evidenceFor(question, trace) >= config.threshold;

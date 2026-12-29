@@ -6,6 +6,8 @@
 flowchart TB
   reader(["<b>Reader</b><br/>asks and checks sources"])
   owner(["<b>Document owner</b><br/>uploads and grants access"])
+  admin(["<b>Administrator, auditor</b><br/>people, settings, log"])
+  oper(["<b>Platform operator</b><br/>organisations and limits"])
   dev(["<b>Engineer</b><br/>changes code and prompts"])
   sys["<b>Cited RAG</b><br/>answers from documents,<br/>with a source for every claim"]
   idp["<b>Identity provider</b><br/>sign-in and groups"]
@@ -14,6 +16,8 @@ flowchart TB
 
   reader --> sys
   owner --> sys
+  admin --> sys
+  oper --> sys
   dev --> ci
   ci -- tests --> sys
   sys -- OpenID Connect --> idp
@@ -24,7 +28,7 @@ flowchart TB
   classDef person fill:#ffe03a,stroke:#1d1316,color:#1d1316
   class sys core
   class idp,llm,ci ext
-  class reader,owner,dev person
+  class reader,owner,admin,oper,dev person
 ```
 
 Only the passages kept for a question leave the system. Whole documents never do.
@@ -37,7 +41,7 @@ flowchart LR
     web["<b>Web app</b><br/>React, TypeScript"]
   end
   subgraph server[Server]
-    api["<b>API</b><br/>Spring Boot, Spring AI<br/>one deployable, six modules"]
+    api["<b>API</b><br/>Spring Boot, Spring AI<br/>one deployable, nine modules"]
     models["<b>Local models</b><br/>ONNX, in the same process<br/>embeddings, re-ranker"]
   end
   subgraph data[Data]
@@ -70,34 +74,46 @@ One application, split into modules with checked boundaries (Spring Modulith). A
 ```mermaid
 flowchart TB
   http["<b>web</b><br/>REST, event stream, errors"]
+  research["<b>research</b><br/>plan, steps,<br/>step limit"]
   answer["<b>answer</b><br/>evidence gate, prompt,<br/>citation check"]
   retrieval["<b>retrieval</b><br/>meaning, words,<br/>merge, re-rank"]
   ingest["<b>ingestion</b><br/>parse, split, embed"]
-  access["<b>access</b><br/>who is asking,<br/>database session"]
+  access["<b>access</b><br/>organisations, people,<br/>roles, groups, session"]
+  audit["<b>audit</b><br/>append-only log"]
+  usage["<b>usage</b><br/>tokens and limits"]
   eval["<b>evaluation</b><br/>questions, metrics, gate"]
 
+  http --> research
   http --> answer
+  research --> answer
   http --> ingest
   http --> access
   answer --> retrieval
+  answer --> usage
   retrieval --> access
+  usage --> access
+  access --> audit
+  ingest --> audit
   ingest --> access
   eval --> answer
   eval --> retrieval
 
   classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
-  class http,answer,retrieval,ingest core
-  class access,eval mark
+  class http,research,answer,retrieval,ingest core
+  class access,audit,usage,eval mark
 ```
 
 | Module | Public interface | Hides |
 | --- | --- | --- |
-| `access` | `ReaderContext`, `withReader(work)` | How the reader reaches the database session |
+| `access` | `Actor`, `withActor(work)`, `mayDo(command)` | How a person's organisation and groups reach the database session |
+| `audit` | `record(event)` | Storage. There is no update or delete |
+| `usage` | `reserve(org, tokens)`, `settle(actual)` | Counting, prices, monthly reset |
+| `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
 | `ingestion` | `submit(file, grants)`, job status | Parsers, splitting rules, embedding batches |
 | `retrieval` | `retrieve(question)` returning a `Trace` | SQL, fusion, re-ranker |
 | `answer` | `ask(question)` returning a stream of events | Prompt, model, citation mapping |
-| `evaluation` | `run(set)`, `gate(result)` | Metrics, reports |
+| `evaluation` | `run(set, settings)`, `gate(result)` | Metrics, reports, the review queue |
 | `web` | HTTP | Nothing depends on it |
 
 ## One question, end to end
@@ -143,6 +159,50 @@ sequenceDiagram
 ```
 
 The two searches are drawn side by side because neither needs the other. They share one transaction, and therefore one connection, so the reader setting covers both. In practice that is one SQL statement with two common table expressions.
+
+## A research question
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor R as Reader
+  participant A as API
+  participant P as Planner
+  participant S as Search and answer
+  R->>A: Question, research on
+  A->>A: Reserve cost for six steps
+  A->>P: Question only, no documents
+  P-->>A: Two to four smaller questions
+  A-->>R: event: steps
+  loop each step, at most six
+    A->>S: One smaller question, same reader
+    S-->>A: Cited claims, or nothing
+    A->>A: Clause refers to another clause? Add a step
+    A-->>R: events: steps, claim
+  end
+  A->>A: Release the cost not used
+  A-->>R: event: done, with gaps listed
+```
+
+The planner sees the question and no document text, so a planted instruction cannot reach it. Follow-up steps come from fixed rules, not from the model.
+
+## How a change of access travels
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Administrator
+  participant A as API
+  participant D as PostgreSQL
+  actor I as Reader
+  M->>A: Add Ines to Fleet office
+  A->>A: mayDo? Role, same organisation, not herself
+  A->>D: Membership and log entry, one transaction
+  I->>A: Next question
+  A->>D: Search as Ines
+  D-->>A: Charter passages now included
+  Note over A,D: Nothing to refresh. The policy reads the tables.
+```
 
 ## Technology
 

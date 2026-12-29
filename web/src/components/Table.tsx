@@ -1,12 +1,13 @@
 import { useMemo, type CSSProperties } from 'react';
 import { docs } from '../data/corpus';
-import { canRead, passageById } from '../engine';
-import type { ReaderId } from '../engine/types';
+import { passageById } from '../engine';
+import type { Readable } from '../engine/types';
 import type { Search } from '../useSearch';
 import { Page, type Mark } from './Page';
 
 interface Props {
-  reader: ReaderId;
+  org: string;
+  readable: Readable;
   search: Search | null;
   onOpen: (docId: string, page: number, from: DOMRect) => void;
 }
@@ -21,6 +22,7 @@ export function marksFor(search: Search | null): Map<string, Mark> {
   }
   search.trace.meaning.forEach((r) => marks.set(r.id, 'meaning'));
   search.trace.words.forEach((r) => marks.set(r.id, marks.has(r.id) ? 'both' : 'words'));
+  if (search.stage === 'steps') search.kept.forEach((id) => marks.set(id, 'cited'));
   return marks;
 }
 
@@ -29,16 +31,16 @@ export const pageKey = (id: string) => {
   return `${p.docId}-${p.page}`;
 };
 
-export function Table({ reader, search, onOpen }: Props) {
+export function Table({ org, readable, search, onOpen }: Props) {
   const marks = useMemo(() => marksFor(search), [search]);
   const lit = new Set([...marks.keys()].map(pageKey));
-  const kept = [...new Set(search?.stage === 'reranked' || search?.stage === 'done' ? search.kept.map(pageKey) : [])];
+  const kept = [...new Set(search?.stage === 'steps' || search?.stage === 'reranked' || search?.stage === 'done' ? search.kept.map(pageKey) : [])];
   const busy = lit.size > 0;
 
   return (
     <div className={`table${busy ? ' is-busy' : ''}`}>
-      {docs.map((doc, d) => {
-        const open = canRead(reader, doc.id);
+      {docs.filter((doc) => doc.org === org).map((doc, d) => {
+        const open = readable.has(doc.id);
         return (
           <figure key={doc.id} className={`fan${open ? '' : ' is-closed'}`}>
             <div className="fan-pages">

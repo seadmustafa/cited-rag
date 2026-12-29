@@ -4,19 +4,37 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 ## Endpoints
 
-| Method and path | Purpose | Who |
+| Method and path | Purpose | Role |
 | --- | --- | --- |
-| `POST /api/questions` | Ask. Responds with an event stream | Reader |
+| `POST /api/questions` | Ask, with `mode` set to `quick` or `research`. Responds with an event stream | Reader |
 | `GET /api/questions` | The reader's own history | Reader |
 | `DELETE /api/questions/{id}` | Forget a question | Its reader |
+| `POST /api/questions/{id}/feedback` | Mark an answer as wrong | Its reader |
 | `GET /api/documents` | Documents the reader may open | Reader |
 | `GET /api/documents/{id}/pages/{number}` | Page size and passages with positions | Reader with access |
 | `GET /api/documents/{id}/file` | Original file | Reader with access |
-| `POST /api/documents` | Upload with grants. Returns a job | Document owner |
-| `GET /api/jobs/{id}` | Ingestion progress | Document owner |
-| `PUT /api/documents/{id}/grants` | Replace the list of groups with access | Document owner |
+| `POST /api/documents` | Upload a document or a version. Returns a job | Owner |
+| `GET /api/jobs/{id}` | Ingestion progress, with the reason for a failure | Owner |
+| `PUT /api/documents/{id}/grants` | Replace the list of groups with access | Its owner |
+| `GET /api/review` | Refused, wrong and outdated questions | Owner |
+| `POST /api/review/{id}/settle` | Turn one into a test question | Owner |
+| `GET /api/admin/people` | People with roles, groups and status | Administrator |
+| `POST /api/admin/invitations` | Invite a person | Administrator |
+| `PATCH /api/admin/people/{id}` | Change roles, groups or status | Administrator |
+| `GET /api/admin/people/{id}/access` | Document titles with the reason for each. No text | Administrator |
+| `GET /api/admin/documents` | Titles, owners and status. No text | Administrator |
+| `POST /api/admin/settings/trial` | Run the gate on settings without saving them | Administrator |
+| `PUT /api/admin/settings` | Save settings. The server runs the gate again | Administrator |
+| `GET /api/admin/usage` | Tokens and cost this month | Administrator |
+| `GET /api/audit` | The log, with fields that depend on the role | Auditor, administrator |
+| `GET /api/quality` | Latest evaluation results | Owner, auditor, administrator |
+| `GET /api/platform/organisations` | Names, counts, limits and status | Operator |
+| `POST /api/platform/organisations` | Create one with its first administrator | Operator |
+| `PATCH /api/platform/organisations/{id}` | Change its limit, suspend or restore it | Operator |
 
-A document the reader may not open gives `404`, the same as one that does not exist. A `403` would confirm that it is there.
+No path contains an organisation, except for the operator. It always comes from the token, so there is nothing to tamper with.
+
+A document the reader may not open gives `404`, the same as one that does not exist. A `403` would confirm that it is there. `403` is used only for actions, never for documents.
 
 ## The event stream
 
@@ -30,6 +48,9 @@ stateDiagram-v2
   meaning --> words
   words --> merged
   merged --> reranked
+  scope --> steps
+  steps --> meaning: each step
+  claim --> steps: next step
   reranked --> claim
   reranked --> refusal
   claim --> claim
@@ -53,12 +74,17 @@ data: {"hits":[{"passageId":"…","rank":1,"score":0.83}]}
 event: reranked
 data: {"hits":[…],"kept":["…","…"]}
 
+event: steps
+data: {"steps":[{"id":1,"question":"What is the fee?","state":"found"},{"id":2,"question":"Read clause 5","because":"Clause 11 refers to it","state":"waiting"}]}
+
 event: claim
 data: {"position":1,"text":"Every seven days, one zone at a time.","passageIds":["…"],"mode":"written"}
 
 event: done
 data: {"outcome":"answered","tookMs":2140}
 ```
+
+The `steps` event appears only in research. It carries the whole list each time, so a client never has to merge changes.
 
 Rules for the client:
 
@@ -68,14 +94,15 @@ Rules for the client:
 
 ### Changes from the prototype
 
-The prototype defines its events in [`web/src/engine/types.ts`](../web/src/engine/types.ts). Two things change when the real API arrives:
+The prototype defines its events in [`web/src/engine/types.ts`](../web/src/engine/types.ts). Three things change when the real API arrives:
 
 | Prototype | API |
 | --- | --- |
 | One `answer` event with all claims | One `claim` event for each claim, as it is ready |
 | `passageId`, one source for a claim | `passageIds`, one or more |
+| Research shows one summary event for each step | The full set of search events for each step |
 
-The interface talks to a `RagClient`. Phase 5 adds an HTTP version of it next to the local one, so the demo keeps working without a server.
+The interface talks to a `RagClient`. Phase 6 adds an HTTP version of it next to the local one, so the demo keeps working without a server.
 
 ## Errors
 
@@ -85,8 +112,11 @@ Errors use the standard problem format (RFC 9457).
 | --- | --- |
 | `400` | Question empty or over 300 characters |
 | `401` | No valid token |
+| `402` | The organisation has reached its limit and quoting is turned off |
+| `403` | A role is missing, or a rule forbids it, such as changing your own access. The reason is in `detail` |
 | `404` | Not there, or not yours to see |
 | `409` | The same file is already being processed |
+| `422` | Settings that fail the gate, with the results |
 | `413`, `415` | File too large, or a type that is not supported |
 | `429` | Too many questions. Includes `Retry-After` |
 | `503` | Database unavailable |

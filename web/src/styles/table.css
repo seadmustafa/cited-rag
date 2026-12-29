@@ -61,3 +61,17 @@
   .status li::before { inset: 9px auto auto 0; width: 12px; height: 12px; }
 }
 @media (min-width: 900px) { .intro, .status { min-height: 264px; } }
+
+.demo { max-width: none; }
+.demo p { margin: 0 0 6px; }
+.demo button { background: none; border: 0; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; }
+.status .steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; max-width: 820px; }
+.status .steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; padding: 9px 14px; border: 0; border-top: 1px solid #ffffff33; opacity: 1; isolation: isolate; animation: arrive .4s var(--settle); }
+.status .steps li::before { inset: 0; width: auto; height: auto; z-index: -1; background: var(--marker); transition: transform .55s var(--settle); }
+.status .steps li.is-found { color: var(--ink); }
+.status .steps li.is-found b { color: var(--ink); }
+.status .steps li.is-found::before { transform: none; }
+.status .steps li.is-waiting { opacity: .65; }
+.status .steps li.is-searching b { color: var(--marker); }
+.status .steps small { grid-column: 1 / -1; font-size: 14px; }
+.face-plain h4 { font-size: 1.2em; }

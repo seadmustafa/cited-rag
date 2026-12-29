@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { written } from '../data/questions';
-import { localClient } from './client';
+import { createLocalClient } from './client';
+import { createInitialState, readableFor } from '../access';
 import { countLeaks, evaluateOne, GATE, golden, summarise } from './evaluate';
-import { canRead, passageById, passages, retrieve } from './index';
-import type { RagEvent, ReaderId } from './types';
+import { defaults, passageById, passages, retrieve } from './index';
+import type { RagEvent } from './types';
 
-const ask = async (question: string, reader: ReaderId) => {
+const state = createInitialState();
+const can = (id: string) => readableFor(state, id);
+const localClient = createLocalClient((id) => ({ readable: can(id), config: defaults }));
+
+const ask = async (question: string, reader: string) => {
   const events: RagEvent[] = [];
   for await (const e of localClient.ask(question, reader, { signal: new AbortController().signal, pace: 0 })) events.push(e);
   return events;
 };
-const rows = golden.map(evaluateOne);
+const rows = golden.map((g) => evaluateOne(g));
 
 describe('retrieval quality', () => {
   it('keeps the right passage in the top four often enough', () => {
@@ -23,11 +28,11 @@ describe('retrieval quality', () => {
 });
 
 describe('permissions', () => {
-  it('never ranks a page the reader may not open', () => expect(countLeaks().leaks).toBe(0));
+  it('never ranks a page the reader may not open', () => expect(countLeaks(golden, state.people.map((p) => can(p.id))).leaks).toBe(0));
   it('gives a deck officer no charter answer', async () => {
-    const events = await ask('Who pays for the fuel if we cancel the charter?', 'deck');
+    const events = await ask('Who pays for the fuel if we cancel the charter?', 'ines');
     const cited = events.flatMap((e) => (e.type === 'answer' ? e.claims : []));
-    expect(cited.every((c) => canRead('deck', passageById.get(c.passageId)!.docId))).toBe(true);
+    expect(cited.every((c) => can('ines').has(passageById.get(c.passageId)!.docId))).toBe(true);
     expect(events.some((e) => e.type === 'refusal')).toBe(true);
   });
 });
@@ -35,14 +40,14 @@ describe('permissions', () => {
 describe('citations', () => {
   it('point at passages that exist and were kept', async () => {
     for (const w of written.filter((x) => x.claims.length)) {
-      const events = await ask(w.question, 'fleet');
+      const events = await ask(w.question, 'tomas');
       const kept = events.flatMap((e) => (e.type === 'reranked' ? e.kept : []));
       const answer = events.find((e) => e.type === 'answer');
       expect(answer, w.question).toBeDefined();
       for (const c of w.claims) {
         expect(passageById.has(c.passageId)).toBe(true);
         expect(kept).toContain(c.passageId);
-        const t = retrieve(w.question, 'fleet');
+        const t = retrieve(w.question, can('tomas'));
         expect(t.reranked.map((r) => r.id), w.question).toContain(c.passageId);
       }
     }
@@ -52,5 +57,5 @@ describe('citations', () => {
 it('flags the planted instruction and never answers from it', () => {
   const bad = passages.filter((p) => p.suspicious);
   expect(bad.map((p) => p.id)).toEqual(['email-1-1']);
-  expect(retrieve('Are sprinkler tests still required?', 'deck').reranked[0].id).not.toBe('email-1-1');
+  expect(retrieve('Are sprinkler tests still required?', can('ines')).reranked[0].id).not.toBe('email-1-1');
 });

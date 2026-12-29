@@ -1,4 +1,4 @@
-import type { Claim, ReaderId } from '../engine/types';
+import type { Claim } from '../engine/types';
 
 export interface WrittenAnswer {
   question: string;
@@ -54,29 +54,48 @@ export const written: WrittenAnswer[] = [
 
 export interface Golden {
   question: string;
-  reader: ReaderId;
+  reader: string;
+  /** Added in the prototype: the documents the reader could open at that moment. */
+  readable?: string[];
   /** The passage that answers it, or null when no document does. */
   expected: string | null;
 }
 
 export const golden: Golden[] = [
-  { question: 'Can a passenger get a refund if fog cancels the crossing?', reader: 'deck', expected: 'policy-1-0' },
-  { question: 'What do I do if the bow door alarm sounds at sea?', reader: 'deck', expected: 'manual-2-0' },
-  { question: 'How often are the car deck sprinklers tested?', reader: 'deck', expected: 'manual-3-0' },
-  { question: 'Who pays for the fuel if we cancel the charter?', reader: 'legal', expected: 'charter-3-0' },
-  { question: 'How much rest must deck crew have?', reader: 'deck', expected: 'handbook-1-1' },
-  { question: 'How soon do people get their money back?', reader: 'deck', expected: 'policy-1-1' },
-  { question: 'I feel unwell, who do I ring?', reader: 'deck', expected: 'handbook-2-0' },
-  { question: 'How many holidays do I get?', reader: 'deck', expected: 'handbook-2-1' },
-  { question: 'Can I bring my dog?', reader: 'deck', expected: 'policy-3-0' },
-  { question: 'What if the engine gets too hot?', reader: 'fleet', expected: 'manual-4-1' },
-  { question: 'Which country’s law covers the charter?', reader: 'legal', expected: 'charter-4-1' },
-  { question: 'Why was the crossing in November late?', reader: 'fleet', expected: 'incident-1-1' },
-  { question: 'Is a beer allowed on duty?', reader: 'deck', expected: 'handbook-3-1' },
-  { question: 'What does a captain earn?', reader: 'fleet', expected: 'pay-1-0' },
-  { question: 'Do we pay hire while the ship is broken down?', reader: 'fleet', expected: 'charter-4-0' },
-  { question: 'How much do we pay when a ferry is two hours late?', reader: 'legal', expected: 'policy-2-0' },
-  { question: 'Does the company pay for dental care?', reader: 'legal', expected: null },
-  { question: 'What is the wifi password?', reader: 'deck', expected: null },
-  { question: 'What does a captain earn?', reader: 'deck', expected: null },
+  { question: 'Can a passenger get a refund if fog cancels the crossing?', reader: 'ines', expected: 'policy-1-0' },
+  { question: 'What do I do if the bow door alarm sounds at sea?', reader: 'ines', expected: 'manual-2-0' },
+  { question: 'How often are the car deck sprinklers tested?', reader: 'ines', expected: 'manual-3-0' },
+  { question: 'Who pays for the fuel if we cancel the charter?', reader: 'ruth', expected: 'charter-3-0' },
+  { question: 'How much rest must deck crew have?', reader: 'ines', expected: 'handbook-1-1' },
+  { question: 'How soon do people get their money back?', reader: 'ines', expected: 'policy-1-1' },
+  { question: 'I feel unwell, who do I ring?', reader: 'ines', expected: 'handbook-2-0' },
+  { question: 'How many holidays do I get?', reader: 'ines', expected: 'handbook-2-1' },
+  { question: 'Can I bring my dog?', reader: 'ines', expected: 'policy-3-0' },
+  { question: 'What if the engine gets too hot?', reader: 'tomas', expected: 'manual-4-1' },
+  { question: 'Which country’s law covers the charter?', reader: 'ruth', expected: 'charter-4-1' },
+  { question: 'Why was the crossing in November late?', reader: 'tomas', expected: 'incident-1-1' },
+  { question: 'Is a beer allowed on duty?', reader: 'ines', expected: 'handbook-3-1' },
+  { question: 'What does a captain earn?', reader: 'tomas', expected: 'pay-1-0' },
+  { question: 'Do we pay hire while the ship is broken down?', reader: 'tomas', expected: 'charter-4-0' },
+  { question: 'How much do we pay when a ferry is two hours late?', reader: 'ruth', expected: 'policy-2-0' },
+  { question: 'Does the company pay for dental care?', reader: 'ruth', expected: null },
+  { question: 'What is the wifi password?', reader: 'ines', expected: null },
+  { question: 'What does a captain earn?', reader: 'ines', expected: null },
 ];
+
+/** Research plans written ahead of time, standing in for a model that plans. */
+export const plans: { question: string; steps: string[] }[] = [
+  {
+    question: 'Skarven breaks down for two days. What do we owe passengers, and do we still pay hire?',
+    steps: ['Can a passenger get a refund if we cancel the crossing?', 'Do we pay for a hotel for an overnight stay?', 'Do we pay hire while the ship is broken down?'],
+  },
+  {
+    question: 'What does it cost to end the charter early, and what has the board decided?',
+    steps: ['What is the fee if the charterer cancels the charter?', 'What did the board agree about cancelling the charter in 2026?'],
+  },
+];
+
+export const examples: Record<string, { quick: string[]; research: string[] }> = {
+  halden: { quick: written.map((w) => w.question), research: plans.map((p) => p.question) },
+  brygga: { quick: ['How strong can the wind be for a crane lift?', 'What is the daily dock price in winter?', 'Can a passenger get a refund if fog cancels the crossing?'], research: ['Who may enter the yard, and what if there is an accident?'] },
+};

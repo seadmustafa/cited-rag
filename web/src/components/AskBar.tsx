@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function AskBar({ onAsk, label, compact }: { onAsk: (q: string) => void; label: string; compact?: boolean }) {
+export function AskBar({ onAsk, label, compact, research, onMode }: { onAsk: (q: string) => void; research: boolean; onMode: (research: boolean) => void; label: string; compact?: boolean }) {
   const [text, setText] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
@@ -24,6 +24,7 @@ export function AskBar({ onAsk, label, compact }: { onAsk: (q: string) => void; 
     >
       <label className="sr" htmlFor="question">{label}</label>
       <input id="question" ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={label} autoComplete="off" maxLength={300} />
+      <button type="button" className="mode" aria-pressed={research} title="Split the question and search several times" onClick={() => onMode(!research)}>Research</button>
       <button type="submit" disabled={!text.trim()}>Ask</button>
     </form>
   );

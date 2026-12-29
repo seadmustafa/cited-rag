@@ -5,38 +5,44 @@
 ```mermaid
 flowchart LR
   P0["<b>0. Design</b><br/>prototype, plan"]
-  P1["<b>1. Foundation</b><br/>database, sign-in, CI"]
+  P1["<b>1. Foundation</b><br/>organisations, roles, CI"]
   P2["<b>2. Ingestion</b><br/>files to passages"]
   P3["<b>3. Retrieval</b><br/>search and quality gate"]
   P4["<b>4. Answers</b><br/>claims and refusals"]
-  P5["<b>5. Interface</b><br/>prototype on real API"]
-  P6["<b>6. Hardening</b><br/>security, speed, access"]
-  P7["<b>7. Launch</b><br/>demo and write-up"]
+  P5["<b>5. Research</b><br/>several searches"]
+  P6["<b>6. Reader interface</b><br/>prototype on real API"]
+  P7["<b>7. Administration</b><br/>people, log, settings"]
+  P8["<b>8. Hardening</b><br/>security, speed, access"]
+  P9["<b>9. Launch</b><br/>demo and write-up"]
 
-  P0 --> P1 --> P2 --> P3 --> P4 --> P6 --> P7
-  P2 --> P5
-  P4 --> P5 --> P6
+  P0 --> P1 --> P2 --> P3 --> P4 --> P5 --> P8 --> P9
+  P4 --> P6 --> P8
+  P3 --> P7 --> P8
 
   classDef done fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef next fill:#64182a,stroke:#64182a,color:#fff
   classDef later fill:#fff,stroke:#64182a,color:#1d1316
   class P0 done
   class P1 next
-  class P2,P3,P4,P5,P6,P7 later
+  class P2,P3,P4,P5,P6,P7,P8,P9 later
 ```
 
 | Phase | Outcome a visitor can see | Size | Requirements |
 | --- | --- | --- | --- |
-| 0. Design | A clickable prototype and this plan | **Prototype and first plan ready** | |
-| 1. Foundation | `docker compose up` starts an app that knows who you are | 16 | R5 |
-| 2. Ingestion | Upload a PDF and see its passages on the page | 21 | R1, R11 |
-| 3. Retrieval | The Quality page shows real numbers, and CI enforces them | 26 | R2, R5, R8 |
-| 4. Answers | Ask by API and get cited claims or a refusal | 21 | R3, R6, R7 |
-| 5. Interface | The prototype, on real documents | 21 | R4, R9, R10 |
-| 6. Hardening | Security tests, load numbers, accessibility report | 18 | R7 |
-| 7. Launch | A public demo, a video and an article | 13 | |
+| 0. Design | A clickable prototype of every screen, and this plan | **Ready for review** | |
+| 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 27 | R5, R12, R13, R16 |
+| 2. Ingestion | Upload a PDF and see its passages on the page | 21 | R1, R11, R15 |
+| 3. Retrieval | Real quality numbers, enforced by CI | 26 | R2, R5, R8, R12 |
+| 4. Answers | Ask by API and get cited claims or a refusal | 24 | R3, R6, R7, R20 |
+| 5. Research | A hard question, answered in visible steps | 14 | R17 |
+| 6. Reader interface | The prototype's reader side, on real documents | 20 | R4, R9, R10 |
+| 7. Administration | People, documents, review, log, settings and organisations | 35 | R13 to R16, R18 to R20 |
+| 8. Hardening | Security tests, load numbers, accessibility report | 24 | R7 |
+| 9. Launch | A public demo, a video and an article | 13 | |
 
-Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. The total is 136. There are no dates here, because no work has been timed yet. After phase 1 the pace is known and dates can be added.
+Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. The total is 204. Everything in the table is part of version 1. There are no dates here, because no work has been timed yet. After phase 1 the pace is known and dates can be added.
+
+**Organisations and roles are in phase 1, not added later.** Both touch every table and every query. Adding them to a finished system means checking every line again.
 
 **The quality gate is in phase 3, before the first generated answer.** If retrieval does not find the right passage, no prompt can fix it.
 
@@ -44,13 +50,14 @@ Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. 
 
 ```mermaid
 flowchart LR
-  A(["<b>A. It is safe</b><br/>end of phase 1<br/>no reader sees a hidden row"])
+  A(["<b>A. It is safe</b><br/>end of phase 1<br/>no hidden row, no crossed organisation"])
   B(["<b>B. It finds</b><br/>end of phase 3<br/>recall gate passes on held-out questions"])
-  C(["<b>C. It answers</b><br/>end of phase 4<br/>every claim has a valid source"])
-  D(["<b>D. It ships</b><br/>end of phase 7<br/>public demo is live"])
-  A --> B --> C --> D
+  C(["<b>C. It answers</b><br/>end of phase 5<br/>every claim has a valid source,<br/>every gap is shown"])
+  D(["<b>D. It can be run</b><br/>end of phase 7<br/>an administrator needs no developer"])
+  E(["<b>E. It ships</b><br/>end of phase 9<br/>public demo is live"])
+  A --> B --> C --> D --> E
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
-  class A,B,C,D mark
+  class A,B,C,D,E mark
 ```
 
 Each milestone is a point to stop and decide. If B fails, phase 4 does not start.
@@ -62,14 +69,16 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
 | 1.1 | Repository layout, `api/` with Spring Boot, module boundary test | 2 | |
-| 1.2 | Compose file: PostgreSQL with pgvector, MinIO, identity provider with three demo readers | 2 | |
-| 1.3 | Database migrations for documents, passages, groups and grants | 3 | 1.2 |
-| 1.4 | Row-level security and the two database roles | 3 | 1.3 |
-| 1.5 | Sign-in, and the reader set for each transaction | 3 | 1.4 |
+| 1.2 | Compose file: PostgreSQL with pgvector, MinIO, identity provider with the demo people | 2 | |
+| 1.3 | Database migrations: organisations, people, roles, groups, documents, passages, grants | 5 | 1.2 |
+| 1.4 | Row-level security: organisation first, then group or owner, and the database roles | 5 | 1.3 |
+| 1.5 | Sign-in, with person and organisation set for each transaction | 3 | 1.4 |
 | 1.6 | CI: build, tests on real PostgreSQL, web checks | 2 | 1.1 |
-| 1.7 | Permission tests for threats T1 and T2 | 1 | 1.5 |
+| 1.7 | Rules for roles, moved from the prototype with their tests | 3 | 1.5 |
+| 1.8 | Append-only log, written in the same transaction as the change | 2 | 1.3 |
+| 1.9 | Permission tests for threats T1, T2, T11 and T13 | 3 | 1.7, 1.8 |
 
-**Done when** a test that forgets its filter still gets no hidden row, a reused connection carries no identity, and a new machine reaches a running app with one command.
+**Done when** a query that forgets its filter still gets no hidden row, a grant across organisations cannot be stored, a reused connection carries no identity, no administrator can open a document for themselves, and a new machine reaches a running app with one command.
 
 ### Phase 2. Ingestion
 
@@ -83,20 +92,20 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 2.6 | Versions, and going live in one step | 2 | 2.4 |
 | 2.7 | Flag for instruction-like text | 1 | 2.4 |
 
-**Done when** all eight demo documents are ingested, every passage has a page and a position, no table is cut, and a failed file leaves nothing behind.
+**Done when** all demo documents are ingested, every passage has a page and a position, no table is cut, and a failed file leaves nothing behind.
 
 ### Phase 3. Retrieval and quality gate
 
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
-| 3.1 | Write 180 test questions, split into development and held-out | 5 | 2.1 |
+| 3.1 | Write 180 single-search test questions, split into development and held-out | 5 | 2.1 |
 | 3.2 | Evaluation runner and metrics | 3 | 3.1 |
 | 3.3 | Search by meaning, search by words, both baselines measured | 3 | 2.5, 3.2 |
 | 3.4 | Fusion in SQL | 2 | 3.3 |
 | 3.5 | Re-ranker comparison and decision (ADR 4) | 5 | 3.4 |
 | 3.6 | Tune the limits on the development set | 3 | 3.5 |
 | 3.7 | Gate in CI with a report on the pull request | 3 | 3.2 |
-| 3.8 | Leak test: every question as every reader | 2 | 3.4 |
+| 3.8 | Leak test: every question as every person in every organisation | 2 | 3.4 |
 
 **Done when** recall at 4 is at least 0.90 on held-out questions, there are no leaks, and a deliberately worse change is blocked by CI.
 
@@ -111,45 +120,76 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 4.5 | Quoted passages when the model is unavailable | 2 | 4.4 |
 | 4.6 | Support judge, with 100 hand-labelled claims | 5 | 4.2 |
 | 4.7 | Attack documents in the evaluation | 1 | 4.3 |
+| 4.8 | Token counting, and quotes when an organisation reaches its limit | 3 | 4.5 |
 
 **Done when** citation validity is 1.00, refusal metrics pass, no planted instruction is followed in the test set, and the judge agrees with at least 90% of the labels.
 
-### Phase 5. Interface
+### Phase 5. Research
 
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
-| 5.1 | HTTP version of `RagClient`, types generated from OpenAPI | 3 | 4.4 |
-| 5.2 | Real PDF pages, highlights from stored positions | 5 | 2.3 |
-| 5.3 | Claims that arrive one by one, and claims with several sources | 3 | 5.1 |
-| 5.4 | Sign-in, upload and grants | 5 | 2.2 |
-| 5.5 | Question history that checks access | 2 | 5.1 |
-| 5.6 | Quality page fed by evaluation results | 2 | 3.7 |
-| 5.7 | Browser tests for the main paths | 1 | 5.3 |
+| 5.1 | Planner that returns two to four questions, and checks on its output | 3 | 4.2 |
+| 5.2 | Step runner with limit, cancellation and gaps | 3 | 5.1, 4.4 |
+| 5.3 | Follow-up rule for clause references | 2 | 5.2 |
+| 5.4 | Test group with several steps, coverage and gap metrics | 3 | 5.2 |
+| 5.5 | Comparison with one search, and the decision | 2 | 5.4 |
+| 5.6 | Attack documents in research mode | 1 | 5.2 |
 
-**Done when** the six example questions work end to end on real files, the stroke lands on the right lines at every width, and lost connections are handled.
+**Done when** coverage is clearly better than one search on held-out questions, every unanswered part is shown as a gap, and no run passes six steps.
 
-### Phase 6. Hardening
-
-| ID | Task | Points | Needs |
-| --- | --- | --- | --- |
-| 6.1 | Tests for threats T3 to T10 | 5 | 5.5 |
-| 6.2 | Traces and metrics for each stage | 3 | 4.4 |
-| 6.3 | Load test, then the vector index if it is needed | 3 | 6.2 |
-| 6.4 | Limits per reader and a daily cost cap | 2 | 4.4 |
-| 6.5 | Screen-reader and keyboard pass, fixes | 3 | 5.3 |
-| 6.6 | Backup and a tested restore | 2 | |
-
-**Done when** every threat has a passing test, targets Q5 to Q7 are met or the miss is documented, and a restore has been done once.
-
-### Phase 7. Launch
+### Phase 6. Reader interface
 
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
-| 7.1 | Public demo with invented documents only | 3 | 6.4 |
-| 7.2 | README with real numbers and a 60-second video | 2 | 7.1 |
-| 7.3 | Article: "Permissions belong in the database, also for RAG" | 5 | 6.1 |
-| 7.4 | Licence, contribution guide, issue templates | 1 | |
-| 7.5 | A test by someone who has never seen the project | 2 | 7.1 |
+| 6.1 | HTTP version of `RagClient`, types generated from OpenAPI | 3 | 4.4 |
+| 6.2 | Real PDF pages, highlights from stored positions | 5 | 2.3 |
+| 6.3 | Claims that arrive one by one, and claims with several sources | 3 | 6.1 |
+| 6.4 | Sign-in, and screens by role | 2 | 1.7 |
+| 6.5 | Question history that checks access, and marking an answer as wrong | 3 | 6.1 |
+| 6.6 | Research steps from the live stream | 2 | 5.2, 6.3 |
+| 6.7 | Browser tests for the main paths | 2 | 6.3 |
+
+**Done when** the example questions work end to end on real files, the stroke lands on the right lines at every width, and lost connections are handled.
+
+### Phase 7. Administration
+
+| ID | Task | Points | Needs |
+| --- | --- | --- | --- |
+| 7.1 | People: invitations, suspension, roles, groups | 5 | 1.7 |
+| 7.2 | Access preview with reasons, without text | 3 | 7.1 |
+| 7.3 | Documents: upload, versions, groups, failed files | 5 | 2.6 |
+| 7.4 | Review queue and test questions for each organisation | 5 | 3.2, 6.5 |
+| 7.5 | Settings with a trial run, and the gate on the server | 3 | 3.7 |
+| 7.6 | Usage, estimate and monthly limit | 3 | 4.8 |
+| 7.7 | Log with fields by role, search and export | 3 | 1.8 |
+| 7.8 | Organisations: create, limit, suspend, separation check | 3 | 1.4 |
+| 7.9 | Quality page from evaluation results | 2 | 3.7 |
+| 7.10 | Browser tests as each role | 3 | 7.1 |
+
+**Done when** a new organisation can be created, filled, used and suspended without a developer, every change shows in the log, and each role sees only its own screens, in the interface and through the API.
+
+### Phase 8. Hardening
+
+| ID | Task | Points | Needs |
+| --- | --- | --- | --- |
+| 8.1 | Tests for the remaining threats in [Security](07-security.md) | 5 | 6.5, 7.4, 7.8 |
+| 8.2 | Traces and metrics for each stage | 3 | 4.4 |
+| 8.3 | Load test with many organisations, then the vector index if it is needed | 5 | 8.2 |
+| 8.4 | Limits per reader, and fair sharing between organisations | 3 | 7.6 |
+| 8.5 | Screen-reader and keyboard pass on every screen, fixes | 5 | 7.3 |
+| 8.6 | Backup, a tested restore, and export of one organisation | 3 | |
+
+**Done when** every threat has a passing test, targets Q5 to Q8 are met or the miss is documented, and a restore has been done once.
+
+### Phase 9. Launch
+
+| ID | Task | Points | Needs |
+| --- | --- | --- | --- |
+| 9.1 | Public demo with invented documents only | 3 | 8.4 |
+| 9.2 | README with real numbers and a 60-second video | 2 | 9.1 |
+| 9.3 | Article: "The administrator who cannot read: permissions in a RAG system" | 5 | 8.1 |
+| 9.4 | Licence, contribution guide, issue templates | 1 | |
+| 9.5 | A test by someone who has never seen the project | 2 | 9.1 |
 
 **Done when** a newcomer finds the source of an answer in under a minute without help, and every number in the README links to the run that produced it.
 
@@ -159,7 +199,7 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 flowchart TB
   subgraph one["Safe data"]
     direction LR
-    z["1.2 Compose"] --> a["1.3 Schema"] --> b["1.4 Row security"] --> c["1.5 Reader"] --> d["2.2 Upload"]
+    z["1.2 Compose"] --> a["1.3 Schema"] --> b["1.4 Row security"] --> c["1.5 Sign-in"] --> d["2.2 Upload"]
   end
   subgraph two["Good evidence"]
     direction LR
@@ -167,12 +207,16 @@ flowchart TB
   end
   subgraph three["Working product"]
     direction LR
-    k["4.2 Citations"] --> l["4.4 Stream"] --> m["5.1 Client"] --> n["5.5 History"] --> o["6.1 Threat tests"] --> q["7.3 Article"]
+    k["4.2 Citations"] --> l["4.4 Stream"] --> m["6.1 Client"] --> n["6.5 Feedback"] --> r["7.4 Review"]
   end
-  one --> two --> three
+  subgraph four["Ready to show"]
+    direction LR
+    o["8.1 Threat tests"] --> q["9.3 Article"]
+  end
+  one --> two --> three --> four
   classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
-  class z,a,b,c,d,f,g,h,i,l,m,n,o,q core
+  class z,a,b,c,d,f,g,h,i,l,m,n,r,o,q core
   class e,j,k mark
 ```
 
@@ -185,10 +229,13 @@ Yellow tasks carry the most uncertainty. Three pieces can start early and shorte
 | PDF positions are wrong, so the stroke lands on the wrong lines | High | High | Task 2.3 gets the most time. Fall back to highlighting the whole page section | Highlights off by a line in the demo files |
 | The local re-ranker is too slow without a GPU | Medium | Medium | Smaller model, fewer candidates, or a model-based one | Over 400 ms for 20 passages in 3.5 |
 | Spring AI does not expose what citations need | Medium | Medium | Call the Anthropic Java SDK directly behind the same interface | Result of 4.1 |
+| A policy mistake opens a path between organisations | Low | Very high | Restrictive policies, foreign keys with `org_id`, T11 on every pull request | Any crossed row in a test |
+| Research costs more than it gives | Medium | Medium | Step limit, decision in 5.5, mode stays off if it does not win | Coverage equal to one search |
+| Version 1 is large for one maintainer | High | High | Milestones A to E each leave something usable. After D, launch can go first and hardening of rare cases can follow | A phase takes twice its points |
 | Test questions are too easy | Medium | High | Reworded and unanswerable groups, held-out set, questions by a second person | Everything scores near 100% |
 | Results change when a model is updated | Medium | Medium | Fixed model version, nightly run | Trend moves with no commit |
 | The public demo is abused | Medium | Low | Limits, daily cap, quote-only mode | Unusual use |
-| The scope grows | High | Medium | Requirements marked C wait until after launch | A task with no requirement |
+| The scope grows again | High | Medium | New ideas go to a list for version 2 | A task with no requirement |
 
 ## Definition of done
 

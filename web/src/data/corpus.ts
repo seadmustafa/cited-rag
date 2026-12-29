@@ -1,16 +1,10 @@
-import type { Doc, Reader } from '../engine/types';
+import type { Doc } from '../engine/types';
 
-// Halden Ferries is invented. Every page below was written for this demo.
-
-export const readers: Reader[] = [
-  { id: 'deck', name: 'Ines Dahl', role: 'Deck officer' },
-  { id: 'fleet', name: 'Tomas Berg', role: 'Fleet manager' },
-  { id: 'legal', name: 'Ruth Amsel', role: 'Legal counsel' },
-];
+// Halden Ferries and Brygga Boatyard are invented. Every page below was written for this demo.
 
 export const docs: Doc[] = [
   {
-    id: 'handbook', title: 'Crew Handbook', short: 'Crew handbook', face: 'handbook', access: ['deck', 'fleet', 'legal'],
+    id: 'handbook', title: 'Crew Handbook', short: 'Crew handbook', face: 'handbook', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Hours of work', text: 'Deck crew may work no more than 14 hours in any 24-hour period and no more than 72 hours in any seven days. Time spent on drills counts as work.' },
@@ -34,7 +28,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'manual', title: 'MV Skarven Technical Manual', short: 'Technical manual', face: 'manual', access: ['deck', 'fleet'],
+    id: 'manual', title: 'MV Skarven Technical Manual', short: 'Technical manual', face: 'manual', org: 'halden', version: 1,
     pages: [
       [
         { heading: '4.1 Bow door', text: 'The bow door is held by four hydraulic locks. The bridge panel shows green only when all four locks report closed and the inner ramp is raised.', figure: 'bow-door' },
@@ -56,7 +50,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'policy', title: 'Passenger Rights Policy', short: 'Passenger policy', face: 'policy', access: ['deck', 'fleet', 'legal'],
+    id: 'policy', title: 'Passenger Rights Policy', short: 'Passenger policy', face: 'policy', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Cancelled crossings', text: 'When we cancel a crossing for any reason, including fog and high wind, the passenger chooses between a full refund and a place on the next available crossing.' },
@@ -75,7 +69,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'charter', title: 'Charter Agreement, MV Skarven', short: 'Charter agreement', face: 'contract', access: ['fleet', 'legal'],
+    id: 'charter', title: 'Charter Agreement, MV Skarven', short: 'Charter agreement', face: 'contract', org: 'halden', version: 1,
     pages: [
       [
         { heading: '1. Parties and vessel', text: 'Nordfjell Shipping AS (the Owner) lets MV Skarven to Halden Ferries (the Charterer) for 36 months from 1 April 2025.' },
@@ -96,7 +90,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'incident', title: 'Incident Report 25-014', short: 'Incident report', face: 'form', access: ['deck', 'fleet', 'legal'],
+    id: 'incident', title: 'Incident Report 25-014', short: 'Incident report', face: 'form', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Summary', text: 'On 9 November 2025 the bow door alarm sounded 40 minutes after MV Skarven left Halden. The captain slowed to five knots and sent two crew forward.' },
@@ -109,7 +103,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'email', title: 'E-mail from Brannvik Fire Systems', short: 'Supplier e-mail', face: 'email', access: ['deck', 'fleet'],
+    id: 'email', title: 'E-mail from Brannvik Fire Systems', short: 'Supplier e-mail', face: 'email', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Yearly sprinkler service', text: 'Our engineer will service the car deck sprinklers on 16 February 2026. This yearly service does not replace the weekly test by your own crew.' },
@@ -118,7 +112,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'minutes', title: 'Board Minutes, October 2025', short: 'Board minutes', face: 'minutes', access: ['legal'],
+    id: 'minutes', title: 'Board Minutes, October 2025', short: 'Board minutes', face: 'minutes', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Item 3. Winter timetable', text: 'The board agreed to drop the 06:10 crossing from January 2026. Staff will be told on 1 December.' },
@@ -130,11 +124,41 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'pay', title: 'Pay Bands 2026', short: 'Pay bands', face: 'pay', access: ['fleet'],
+    id: 'pay', title: 'Pay Bands 2026', short: 'Pay bands', face: 'pay', org: 'halden', version: 1,
     pages: [
       [
         { heading: 'Monthly pay by rank', text: 'Gross monthly pay in euros, before sea allowance.', table: [['Rank', 'From', 'To'], ['Deckhand', '3,100', '3,650'], ['Deck officer', '4,200', '5,100'], ['Chief engineer', '5,400', '6,300'], ['Captain', '6,200', '7,400']] },
         { heading: 'Overtime', text: 'Overtime is paid at one and a half times the hourly rate, and double on public holidays.' },
+      ],
+    ],
+  },
+  {
+    id: 'yard', title: 'Yard Safety Rules', short: 'Yard rules', face: 'plain', org: 'brygga', version: 1,
+    pages: [
+      [
+        { heading: 'Entering the yard', text: 'Everyone wears a helmet, safety boots and a visible vest inside the fence. Visitors sign in at the gate and stay with their host.' },
+        { heading: 'Hot work', text: 'Welding and cutting need a permit signed the same day. A fire guard stays for 60 minutes after the work ends.' },
+      ],
+      [
+        { heading: 'Crane lifts', text: 'No lift is made in wind above 12 metres per second. Nobody stands under a hanging load.' },
+        { heading: 'Accidents', text: 'Call the yard office at once, then leave the scene as it is until the safety lead has seen it.' },
+      ],
+    ],
+  },
+  {
+    id: 'prices', title: 'Dock Prices 2026', short: 'Dock prices', face: 'pay', org: 'brygga', version: 1,
+    pages: [
+      [
+        { heading: 'Daily dock price', text: 'Price in euros per day, power included.', table: [['Length', 'Summer', 'Winter'], ['Under 20 m', '310', '240'], ['20 to 50 m', '690', '520'], ['Over 50 m', '1,450', '1,100']] },
+        { heading: 'Late collection', text: 'A vessel left in dock after the agreed day costs double the daily price.' },
+      ],
+    ],
+  },
+  {
+    id: 'offers', title: 'Customer Offers, Confidential', short: 'Customer offers', face: 'contract', org: 'brygga', version: 1,
+    pages: [
+      [
+        { heading: 'Offer to Halden Ferries', text: 'Brygga offers to dock MV Skarven for 12 days in March 2026 at 1,300 euros per day, a discount that other customers must not see.' },
       ],
     ],
   },

@@ -10,6 +10,10 @@ security:
 tags:
   - name: Questions
   - name: Documents
+  - name: Review
+  - name: Administration
+  - name: Audit
+  - name: Platform
 paths:
   /api/questions:
     post:
@@ -31,6 +35,7 @@ paths:
               schema: { $ref: '#/components/schemas/Event' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+        '402': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/TooMany' }
         '503': { $ref: '#/components/responses/Problem' }
     get:
@@ -142,6 +147,7 @@ paths:
       responses:
         '204': { description: Replaced. Applies from the next query }
         '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /api/jobs/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -156,6 +162,260 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Job' }
         '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/questions/{id}/feedback:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Questions]
+      operationId: rateAnswer
+      summary: Mark an answer as wrong. It goes to review
+      responses:
+        '204': { description: Recorded }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/review:
+    get:
+      tags: [Review]
+      operationId: listReview
+      summary: Refused, wrong and outdated questions of the organisation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewItem' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/review/{id}/settle:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Review]
+      operationId: settleReview
+      summary: Turn a question into a test
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [expectedPassageId], properties: { expectedPassageId: { type: [string, 'null'], format: uuid, description: Null when no document answers it } } }
+      responses:
+        '201':
+          description: Test question created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestQuestion' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/admin/people:
+    get:
+      tags: [Administration]
+      operationId: listPeople
+      summary: People of the organisation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Person' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/admin/invitations:
+    post:
+      tags: [Administration]
+      operationId: invitePerson
+      summary: Invite a person
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name, email, groupIds], properties: { name: { type: string, maxLength: 60 }, email: { type: string, format: email }, groupIds: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        '201':
+          description: Invited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Person' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/admin/people/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Administration]
+      operationId: changePerson
+      summary: Change roles, groups or status. Never your own
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonChange' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Person' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/admin/people/{id}/access:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Administration]
+      operationId: explainAccess
+      summary: Document titles with the reason for each. No text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AccessReason' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/admin/documents:
+    get:
+      tags: [Administration]
+      operationId: listAllDocuments
+      summary: Titles, owners and status. No text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DocumentStatus' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/admin/settings/trial:
+    post:
+      tags: [Administration]
+      operationId: trySettings
+      summary: Run the gate on settings without saving them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GateResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/admin/settings:
+    put:
+      tags: [Administration]
+      operationId: saveSettings
+      summary: Save settings. The server runs the gate again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GateResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/admin/usage:
+    get:
+      tags: [Administration]
+      operationId: getUsage
+      summary: Tokens and cost this month
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usage' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/audit:
+    get:
+      tags: [Audit]
+      operationId: readLog
+      summary: The log. Question text and sources only for an auditor
+      parameters:
+        - { name: before, in: query, schema: { type: string, format: date-time } }
+        - { name: kind, in: query, schema: { enum: [question, access, document, settings, platform] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/quality:
+    get:
+      tags: [Review]
+      operationId: getQuality
+      summary: Latest evaluation of the test questions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GateResult' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/platform/organisations:
+    get:
+      tags: [Platform]
+      operationId: listOrganisations
+      summary: Names, counts, limits and status
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Platform]
+      operationId: createOrganisation
+      summary: Create one with its first administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name, administratorEmail, monthlyLimit], properties: { name: { type: string, maxLength: 60 }, administratorEmail: { type: string, format: email }, monthlyLimit: { type: number, minimum: 0 } } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/platform/organisations/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Platform]
+      operationId: changeOrganisation
+      summary: Change its limit, suspend or restore it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, minProperties: 1, properties: { active: { type: boolean }, monthlyLimit: { type: number, minimum: 0 } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
@@ -183,6 +443,7 @@ components:
       required: [question]
       properties:
         question: { type: string, minLength: 1, maxLength: 300 }
+        mode: { enum: [quick, research], default: quick }
     Hit:
       type: object
       required: [passageId, rank, score]
@@ -195,6 +456,7 @@ components:
         - $ref: '#/components/schemas/ScopeEvent'
         - $ref: '#/components/schemas/HitsEvent'
         - $ref: '#/components/schemas/RerankedEvent'
+        - $ref: '#/components/schemas/StepsEvent'
         - $ref: '#/components/schemas/ClaimEvent'
         - $ref: '#/components/schemas/RefusalEvent'
         - $ref: '#/components/schemas/DoneEvent'
@@ -228,6 +490,7 @@ components:
         text: { type: string, description: Plain text. Never render it as HTML or Markdown }
         passageIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
         mode: { enum: [written, quoted] }
+        step: { type: integer, minimum: 1, description: The research step that found it }
     RefusalEvent:
       type: object
       required: [type, nearest]
@@ -247,6 +510,122 @@ components:
       properties:
         type: { const: error }
         problem: { $ref: '#/components/schemas/Problem' }
+    StepsEvent:
+      type: object
+      required: [type, steps]
+      properties:
+        type: { const: steps }
+        steps: { type: array, minItems: 1, maxItems: 6, items: { $ref: '#/components/schemas/Step' } }
+    Step:
+      type: object
+      required: [id, question, state]
+      properties:
+        id: { type: integer }
+        question: { type: string }
+        because: { type: string, description: Why an earlier finding added this step }
+        state: { enum: [waiting, searching, found, nothing] }
+    Role: { enum: [owner, auditor, admin] }
+    Person:
+      type: object
+      required: [id, name, roles, groupIds, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
+        groupIds: { type: array, items: { type: string, format: uuid } }
+        status: { enum: [invited, active, suspended] }
+    PersonChange:
+      type: object
+      minProperties: 1
+      properties:
+        roles: { type: array, items: { $ref: '#/components/schemas/Role' }, description: Administrator and auditor cannot be combined }
+        groupIds: { type: array, items: { type: string, format: uuid } }
+        status: { enum: [active, suspended] }
+    AccessReason:
+      type: object
+      required: [documentId, title, through]
+      properties:
+        documentId: { type: string, format: uuid }
+        title: { type: string }
+        through: { type: array, items: { type: string }, description: 'Group names, or owner. Empty means closed' }
+    DocumentStatus:
+      type: object
+      required: [id, title, ownerId, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        ownerId: { type: string, format: uuid }
+        status: { enum: [processing, ready, failed] }
+        reason: { type: string }
+    ReviewItem:
+      type: object
+      required: [id, question, why, askedBy]
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string }
+        why: { enum: [refused, rated_wrong, source_replaced] }
+        askedBy: { type: string }
+    TestQuestion:
+      type: object
+      required: [id, question, expectedPassageId]
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string }
+        expectedPassageId: { type: [string, 'null'], format: uuid, description: Null when a refusal is expected }
+    Settings:
+      type: object
+      required: [method, rerank, threshold, keep, model]
+      properties:
+        method: { enum: [both, words, meaning] }
+        rerank: { type: boolean }
+        threshold: { type: number, minimum: 0, maximum: 1 }
+        keep: { type: integer, minimum: 1, maximum: 8 }
+        model: { type: string }
+    GateResult:
+      type: object
+      required: [pass, questions]
+      properties:
+        pass: { type: boolean }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [testQuestionId, evidence, answered, correct]
+            properties:
+              testQuestionId: { type: string, format: uuid }
+              evidence: { type: number, minimum: 0, maximum: 1 }
+              answered: { type: boolean }
+              correct: { type: boolean }
+    Usage:
+      type: object
+      required: [month, inputTokens, outputTokens, cost, limit]
+      properties:
+        month: { type: string, examples: ['2027-01'] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        cost: { type: number, description: US dollars }
+        limit: { type: number, description: US dollars }
+    AuditEntry:
+      type: object
+      required: [id, at, actor, kind]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        actor: { type: string }
+        kind: { enum: [question, access, document, settings, platform] }
+        text: { type: string, description: Left out of questions unless the caller is an auditor }
+        result: { type: string }
+        sources: { type: array, items: { type: string } }
+    Organisation:
+      type: object
+      required: [id, name, active, people, pages, monthlyLimit]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        active: { type: boolean }
+        people: { type: integer }
+        pages: { type: integer }
+        monthlyLimit: { type: number, description: US dollars }
     QuestionRun:
       type: object
       required: [id, question, askedAt, outcome]

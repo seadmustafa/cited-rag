@@ -11,6 +11,9 @@ interface Props {
   /** Where each kept page lay on the table, so it can fly from there. */
   origins: Map<string, DOMRect>;
   onAsk: (q: string) => void;
+  onWrong: () => void;
+  research: boolean;
+  onMode: (research: boolean) => void;
 }
 
 const place = (id: string) => {
@@ -72,12 +75,13 @@ function useStroke(active: string, claimAt: number) {
   return { root, band };
 }
 
-export function Reading({ search, origins, onAsk }: Props) {
+export function Reading({ search, origins, onAsk, onWrong, research, onMode }: Props) {
   const claims = search.answer?.claims ?? [];
   const nearest = search.refusal?.nearest ?? [];
   const [at, setAt] = useState(0);
   const [showRanks, setShowRanks] = useState(false);
   const [copied, setCopied] = useState('');
+  const [sent, setSent] = useState(false);
   const active = claims[at]?.passageId ?? nearest[at] ?? '';
   const refused = !!search.refusal;
   const source = passageById.get(active);
@@ -136,22 +140,27 @@ export function Reading({ search, origins, onAsk }: Props) {
               {search.answer?.mode === 'quoted' && <p className="why">Quoted word for word from the best passage.</p>}
               <ol className="claims">{claims.map((c, i) => (
                 <li key={c.passageId}>
+                  {c.step !== undefined && c.step !== claims[i - 1]?.step && <p className="step-name">{search.steps[c.step].question}{search.steps[c.step].because && <span>{search.steps[c.step].because}</span>}</p>}
                   <button className={`claim${i === at ? ' is-active' : ''}`} style={{ animationDelay: `${i * 160}ms` }} aria-pressed={i === at} onClick={() => setAt(i)}>
                     <span className="claim-text">{c.text}</span>
                     <span className="claim-source">{place(c.passageId)}</span>
                   </button>
                 </li>
               ))}</ol>
+              {search.steps.filter((s) => s.state === 'nothing').map((s) => (
+                <p className="gap" key={s.id}><b>{s.question}</b> Not answered by the documents you can read.</p>
+              ))}
               {search.answer?.note && <p className="note">{search.answer.note}</p>}
             </>
           )}
           <div className="tools">
             {!refused && <button onClick={copy}>{copied || 'Copy with sources'}</button>}
-            {search.trace.merged.length > 0 && <button aria-expanded={showRanks} onClick={() => setShowRanks((v) => !v)}>{showRanks ? 'Hide the ranking' : 'Show the ranking'}</button>}
+            {!refused && <button disabled={sent} onClick={() => { onWrong(); setSent(true); }}>{sent ? 'Sent for review' : 'Wrong answer'}</button>}
+            {!search.research && search.trace.merged.length > 0 && <button aria-expanded={showRanks} onClick={() => setShowRanks((v) => !v)}>{showRanks ? 'Hide the ranking' : 'Show the ranking'}</button>}
           </div>
           {showRanks && <RankPaths trace={search.trace} kept={claims.map((c) => c.passageId)} />}
         </div>
-        <AskBar compact label="Ask another question" onAsk={onAsk} />
+        <AskBar compact label="Ask another question" onAsk={onAsk} research={research} onMode={onMode} />
       </section>
 
       <svg className="band" aria-hidden="true"><path key={`${active}-${at}`} ref={band} /></svg>

@@ -120,6 +120,46 @@ stateDiagram-v2
   Refused --> [*]
 ```
 
+## Several searches for one question
+
+**Research** wraps the pipeline above. It does not replace it.
+
+```mermaid
+flowchart TB
+  q([Hard question]) --> plan["<b>Plan</b><br/>two to four smaller questions"]
+  plan --> step["<b>Step</b><br/>one ordinary search,<br/>same reader, same gate"]
+  step --> found{"Found<br/>evidence?"}
+  found -- no --> gap["Record a gap"]
+  found -- yes --> claim["Keep the cited claims"]
+  claim --> ref{"Refers to<br/>another clause?"}
+  ref -- yes --> add["Add a step"]
+  ref -- no --> more
+  add --> more
+  gap --> more{"Steps left,<br/>and under six?"}
+  more -- yes --> step
+  more -- no --> out([Claims by step, gaps listed])
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  classDef grey fill:#ece6e7,stroke:#6b5b60,color:#1d1316
+  class plan,step,claim,add core
+  class q,out mark
+  class gap grey
+```
+
+| Rule | Reason |
+| --- | --- |
+| The planner sees the question, never document text | Text in a document cannot steer it |
+| Steps are plain questions | They go through the same permissions, gate and tests as any other |
+| Follow-ups come from fixed rules, starting with clause references | Easy to explain and to test |
+| At most six steps | Cost and time have a ceiling |
+| Gaps are part of the answer | A partial answer must not look complete |
+| Claims are not merged into one summary | A summary would add sentences without a source |
+
+## One index for each organisation
+
+Word statistics are shared information. If "charter" is rare at one customer and common at another, a shared index would let one customer's documents move the other's ranking. PostgreSQL's built-in ranking uses no statistics from other rows, so it is safe with shared tables. Any later BM25 extension must keep its statistics for each organisation, or it is not adopted.
+
 ## What the prototype does instead
 
 The prototype runs in the browser, with a stand-in for each part.
@@ -132,3 +172,5 @@ The prototype runs in the browser, with a stand-in for each part.
 | Re-rank | Share of the question's words covered | Cross-encoder or model-based re-ranker |
 | Answer | Written by hand for six questions, a quote for the rest | Claude with citations |
 | Permissions | Filter before ranking | Row-level security, plus the same filter |
+| Research plan | Written by hand for two questions. Others are split at commas and "and" | A model call that returns two to four questions |
+| Adding documents | Text and Markdown, in the browser tab | PDF, DOCX and Markdown |
