@@ -1,0 +1,44 @@
+/* The documents. Each kind of paper keeps its own typography. */
+.page { background: var(--paper); color: var(--ink); padding: 52px 0 44px; min-height: 100%; display: flex; flex-direction: column; font: 17px/1.55 var(--ui); }
+.page header { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin: 0 52px 26px; padding-bottom: 12px; border-bottom: 1px solid currentColor; font-size: 14px; }
+.page header strong { font-size: 18px; }
+.page footer { margin: auto 52px 0; padding-top: 22px; font-size: 14px; text-align: right; color: var(--soft); }
+.page h4 { margin: 0 0 4px; font-size: 1.14em; line-height: 1.3; }
+.page p { margin: 0; }
+.passage { position: relative; padding: 13px 52px; isolation: isolate; }
+.passage::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: scaleX(0); transform-origin: 0 50%; transition: transform .5s var(--settle); }
+.passage.is-meaning::before { background: var(--meaning); transform: none; }
+.passage.is-words::before { background: var(--words); transform: none; }
+.passage.is-both::before, .passage.is-cited::before { background: var(--marker); transform: none; }
+.passage table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: .95em; font-variant-numeric: tabular-nums; }
+.passage th, .passage td { text-align: left; padding: 7px 10px 7px 0; border-top: 1px solid currentColor; }
+.passage .planted { margin-top: 10px; padding: 8px 12px; border: 2px dashed currentColor; font: 600 14px/1.4 var(--ui); }
+.figure { width: 100%; margin-top: 16px; display: block; }
+
+.face-handbook header { border: 0; margin: -52px 0 26px; padding: 26px 52px; background: #1f4b57; color: #fff; }
+.face-manual { font-family: 'Archivo Variable', sans-serif; font-size: 16px; }
+.face-manual header { border-bottom: 9px solid; }
+.face-manual h4 { font-weight: 800; }
+.face-policy header { border: 0; border-left: 16px solid #e05a2b; margin-left: 0; padding: 4px 0 4px 36px; }
+.face-policy h4 { font-size: 1.3em; }
+.face-contract { font-family: var(--read); font-size: 16.5px; line-height: 1.62; }
+.face-contract header { display: block; text-align: center; border-bottom: 4px double; }
+.face-contract header span { display: block; }
+.face-contract p { text-align: justify; hyphens: auto; }
+.face-form { font: 16px/1.6 'Courier Prime', monospace; background: #f7f4ea; }
+.face-form header { border: 2px solid; padding: 14px; }
+.face-form h4 { text-decoration: underline; font-weight: 400; }
+.face-email header { display: grid; gap: 4px; }
+.face-email header strong { font-size: 24px; }
+.face-minutes { font-family: var(--read); }
+.face-minutes header { display: grid; border: 0; }
+.face-minutes header strong { font-size: 30px; font-weight: 400; }
+.face-pay header { border: 0; margin: -52px 0 26px; padding: 40px 52px 26px; background: #e9e4d8; }
+
+@media (max-width: 640px) {
+  .sheet .passage { padding-inline: 20px; }
+  .sheet .page header { margin-inline: 20px; flex-wrap: wrap; }
+  .sheet .page footer { margin-inline: 20px; }
+  .sheet .face-handbook header, .sheet .face-pay header { margin-inline: 0; padding-inline: 20px; }
+  .sheet .face-policy header { margin-left: 0; padding-left: 12px; }
+}
