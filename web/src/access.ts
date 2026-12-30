@@ -19,13 +19,15 @@ export const roleNames: Record<Role, string> = { owner: 'Document owner', audito
 export const orgRoles: Role[] = ['owner', 'auditor', 'admin'];
 
 export interface Org { id: string; name: string; active: boolean; /** US dollars a month for the language model. */ limit: number }
-export interface Person { id: string; org: string | null; name: string; job: string; roles: Role[]; groups: string[]; active: boolean; invited?: boolean }
+export interface Person { id: string; org: string | null; name: string; email: string; job: string; roles: Role[]; groups: string[]; active: boolean; invited?: boolean }
 export interface Group { id: string; org: string; name: string }
 /** A file that could not be read. Files that worked are simply documents. */
 export interface FailedFile { id: string; org: string; name: string; ownerId: string; reason: string }
 
+/** A page as it was when it was cited. */
+export interface CitedPage { docId: string; name: string; page: number; version: number }
 export type LogKind = 'question' | 'access' | 'document' | 'settings' | 'platform';
-export interface LogEntry { id: number; at: number; org: string | null; personId: string; kind: LogKind; text: string; result: string; sources: string[] }
+export interface LogEntry { id: number; at: number; org: string | null; personId: string; kind: LogKind; text: string; result: string; sources: string[]; pages?: CitedPage[]; /** The person deleted the question. The entry stays without its text. */ forgotten?: boolean }
 export interface QueueItem { id: number; question: string; personId: string; why: 'refused' | 'rated wrong' | 'source replaced'; readable: string[] }
 
 export interface State {
@@ -50,13 +52,16 @@ export type Command =
   | { do: 'setActive'; personId: string; on: boolean }
   | { do: 'setGrant'; docId: string; groupId: string; on: boolean }
   | { do: 'publish'; docId: string; title: string; groups: string[]; version: number }
-  | { do: 'invite'; name: string; job: string; groups: string[] }
+  | { do: 'deleteDoc'; docId: string; title: string }
+  | { do: 'accept'; personId: string; name: string }
+  | { do: 'forget'; logId: number }
+  | { do: 'invite'; name: string; email: string; job: string; groups: string[] }
   | { do: 'dropFailed'; id: string }
-  | { do: 'createOrg'; name: string; admin: string; limit: number }
+  | { do: 'createOrg'; name: string; admin: string; email: string; limit: number }
   | { do: 'setOrgActive'; orgId: string; on: boolean }
   | { do: 'setLimit'; orgId: string; limit: number }
   | { do: 'saveConfig'; config: Config; gatePassed: boolean }
-  | { do: 'asked'; question: string; result: string; sources: string[]; refused: boolean }
+  | { do: 'asked'; question: string; result: string; pages: CitedPage[]; refused: boolean }
   | { do: 'rateWrong'; question: string }
   | { do: 'settle'; itemId: number; expected: string | null }
   | { do: 'dismiss'; itemId: number };
@@ -88,6 +93,7 @@ export const readableFor = (s: State, personId: string): Readable => new Set(doc
 export function refuse(s: State, actorId: string, c: Command): string | null {
   const actor = personOf(s, actorId);
   if (!actor.active) return 'This account is suspended.';
+  if (actor.invited && c.do === 'accept' && c.personId === actorId && s.orgs.find((o) => o.id === actor.org)?.active) return null;
   if (actor.invited) return 'This invitation has not been accepted yet.';
   if (actor.org && !s.orgs.find((o) => o.id === actor.org)?.active) return 'This organisation is suspended.';
   const has = (r: Role) => actor.roles.includes(r);
@@ -112,12 +118,20 @@ export function refuse(s: State, actorId: string, c: Command): string | null {
       if (!has('owner')) return 'Only document owners can add documents.';
       if (s.owners[c.docId] && s.owners[c.docId] !== actorId) return 'Only the owner can add a new version.';
       return c.groups.every((id) => s.groups.find((g) => g.id === id)?.org === actor.org) ? null : 'This group belongs to another organisation.';
+    case 'deleteDoc': return s.owners[c.docId] === actorId && has('owner') ? null : 'Only the owner can delete a document.';
+    case 'accept': return 'This invitation belongs to somebody else.';
+    case 'forget': {
+      const e = s.log.find((x) => x.id === c.logId);
+      return e?.personId === actorId && e.kind === 'question' ? null : 'You can only delete your own questions.';
+    }
     case 'dropFailed': return s.failed.find((f) => f.id === c.id)?.ownerId === actorId ? null : 'Only the person who added the file can remove it.';
     case 'invite':
       if (!has('admin')) return 'Only an administrator can invite people.';
+      if (emailTaken(s, c.email)) return 'This e-mail address already has an account.';
       return c.groups.every((id) => s.groups.find((g) => g.id === id)?.org === actor.org) ? null : 'This group belongs to another organisation.';
     case 'createOrg': case 'setOrgActive': case 'setLimit':
-      return has('operator') ? null : 'Only the platform operator manages organisations.';
+      if (!has('operator')) return 'Only the platform operator manages organisations.';
+      return c.do === 'createOrg' && emailTaken(s, c.email) ? 'This e-mail address already has an account.' : null;
     case 'saveConfig':
       if (!has('admin')) return 'Only an administrator can change settings.';
       return c.gatePassed ? null : 'These settings fail the quality gate, so they cannot be saved.';
@@ -129,6 +143,13 @@ export function refuse(s: State, actorId: string, c: Command): string | null {
     case 'asked': case 'rateWrong': return null;
   }
 }
+
+const emailTaken = (s: State, email: string) => s.people.some((p) => p.email.toLowerCase() === email.toLowerCase());
+
+/** Tests whose passage is gone go back to review. */
+const reviewStale = (before: State, after: State, org: string | null) =>
+  [...golden, ...before.added].filter((g) => g.expected && !passageById.has(g.expected) && questionsOf(before, org, true).includes(g))
+    .reduce((so, g) => enqueue(so, g.question, g.reader, 'source replaced', so.next), after);
 
 const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...new Set([...list, item])] : list.filter((x) => x !== item));
 
@@ -157,26 +178,35 @@ export function apply(s: State, actorId: string, c: Command, now = Date.now()): 
     case 'publish': {
       // A new version keeps the groups the document already had.
       const n: State = { ...log('document', c.version > 1 ? `Published version ${c.version} of “${c.title}”` : `Added “${c.title}”`), grants: c.version > 1 ? s.grants : { ...s.grants, [c.docId]: c.groups }, owners: { ...s.owners, [c.docId]: actorId } };
-      // Tests that pointed at the replaced text go back to review.
-      return [...golden, ...s.added].filter((g) => g.expected && !passageById.has(g.expected) && questionsOf(s, actor.org, true).includes(g))
-        .reduce((so, g) => enqueue(so, g.question, g.reader, 'source replaced', so.next), n);
+      return reviewStale(s, n, actor.org);
+    }
+    case 'deleteDoc': {
+      const without = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== c.docId));
+      return reviewStale(s, { ...log('document', `Deleted “${c.title}”`), grants: without(s.grants), owners: without(s.owners) }, actor.org);
+    }
+    case 'accept': return { ...log('access', 'Accepted the invitation'), people: edit(actorId, (p) => ({ invited: false, name: c.name.trim() || p.name })) };
+    case 'forget': {
+      const { text } = s.log.find((e) => e.id === c.logId)!;
+      const mine = (e: LogEntry) => e.personId === actorId && e.kind === 'question' && e.text === text;
+      return { ...s, log: s.log.map((e) => (mine(e) ? { ...e, text: '', forgotten: true } : e)), queue: s.queue.filter((q) => q.personId !== actorId || q.question !== text) };
     }
     case 'dropFailed': return { ...log('document', `Removed the failed file “${s.failed.find((f) => f.id === c.id)!.name}”`), failed: s.failed.filter((f) => f.id !== c.id) };
-    case 'invite': return { ...log('access', `Invited ${c.name}`), people: [...s.people, { id: `p${s.next}`, org: actor.org, name: c.name, job: c.job, roles: [], groups: c.groups, active: true, invited: true }] };
+    case 'invite': return { ...log('access', `Invited ${c.name}`), people: [...s.people, { id: `p${s.next}`, org: actor.org, name: c.name, email: c.email, job: c.job, roles: [], groups: c.groups, active: true, invited: true }] };
     case 'createOrg': {
       const id = `o${s.next}`;
       return {
         ...log('platform', `Created the organisation ${c.name}`),
         orgs: [...s.orgs, { id, name: c.name, active: true, limit: c.limit }],
         groups: [...s.groups, { id: `${id}-staff`, org: id, name: 'All staff' }],
-        people: [...s.people, { id: `p${s.next}`, org: id, name: c.admin, job: 'First administrator', roles: ['admin'], groups: [`${id}-staff`], active: true, invited: true }],
+        people: [...s.people, { id: `p${s.next}`, org: id, name: c.admin, email: c.email, job: 'First administrator', roles: ['admin'], groups: [`${id}-staff`], active: true, invited: true }],
       };
     }
     case 'setOrgActive': return { ...log('platform', `${c.on ? 'Restored' : 'Suspended'} the organisation ${s.orgs.find((o) => o.id === c.orgId)!.name}`), orgs: s.orgs.map((o) => (o.id === c.orgId ? { ...o, active: c.on } : o)) };
     case 'setLimit': return { ...log('platform', `Set the monthly limit of ${s.orgs.find((o) => o.id === c.orgId)!.name} to $${c.limit}`), orgs: s.orgs.map((o) => (o.id === c.orgId ? { ...o, limit: c.limit } : o)) };
     case 'saveConfig': return { ...log('settings', 'Changed the search settings', 'Gate passed'), config: { ...s.config, [actor.org!]: c.config } };
     case 'asked': {
-      const n = log('question', c.question, c.result, c.sources);
+      const l = log('question', c.question, c.result, c.pages.map(pageName));
+      const n = { ...l, log: [{ ...l.log[0], pages: c.pages }, ...l.log.slice(1)] };
       return c.refused ? enqueue(n, c.question, actorId, 'refused', s.next + 1) : n;
     }
     case 'rateWrong': return enqueue(log('question', c.question, 'Rated wrong'), c.question, actorId, 'rated wrong', s.next + 1);
@@ -196,7 +226,7 @@ function enqueue(s: State, question: string, personId: string, reason: QueueItem
   return { ...s, next: Math.max(s.next, id + 1), queue: [{ id, question, personId, why: reason, readable: [...readableFor(s, personId)] }, ...s.queue] };
 }
 
-const person = (id: string, org: string | null, name: string, job: string, roles: Role[], groups: string[]): Person => ({ id, org, name, job, roles, groups, active: true });
+const person = (id: string, org: string | null, name: string, job: string, roles: Role[], groups: string[]): Person => ({ id, org, name, email: `${id}@${org ?? 'cited-rag'}.example`, job, roles, groups, active: true });
 const base: State = {
   orgs: [{ id: 'halden', name: 'Halden Ferries', active: true, limit: 200 }, { id: 'brygga', name: 'Brygga Boatyard', active: true, limit: 50 }],
   people: [
@@ -225,24 +255,31 @@ const base: State = {
   log: [], queue: [], added: [], config: {}, next: 1,
 };
 
-/** Names, not links: the log must still make sense after a document is replaced. */
-export const sourceNames = (ids: string[]) => [...new Set(ids.map((id) => {
-  const p = passageById.get(id)!;
-  const d = docs.find((x) => x.id === p.docId)!;
-  return `${d.short}, page ${p.page}, version ${d.version}`;
-}))];
+/** Names, not only links: the log must still make sense after a document is gone. */
+export const pageName = (p: CitedPage) => `${p.name}, page ${p.page}, version ${p.version}`;
+export const citedPages = (ids: string[]): CitedPage[] => {
+  const all = ids.map((id) => {
+    const p = passageById.get(id)!;
+    const d = docs.find((x) => x.id === p.docId)!;
+    return { docId: d.id, name: d.short, page: p.page, version: d.version };
+  });
+  return all.filter((p, i) => all.findIndex((q) => pageName(q) === pageName(p)) === i);
+};
 
 /** What the log records about an answer. */
 export function record(question: string, readable: Readable, config: Config): Extract<Command, { do: 'asked' }> {
   const { result } = answerNow(question, readable, config);
   const refused = result.type === 'refusal';
-  return { do: 'asked', question, refused, result: refused ? 'Refused' : 'Answered', sources: refused ? [] : sourceNames(result.claims.map((c) => c.passageId)) };
+  return { do: 'asked', question, refused, result: refused ? 'Refused' : 'Answered', pages: refused ? [] : citedPages(result.claims.map((c) => c.passageId)) };
 }
 
 /** Starts mid-use: a day of earlier activity, produced by the same commands and the same search. */
 export function createInitialState(now = Date.now()): State {
   const minutes = (m: number) => now - m * 60_000;
   let s = base;
+  // Asked before the manual changed, so its source is a version that has since been replaced.
+  s = apply(s, 'ines', { do: 'asked', question: 'How often do we test the sprinklers on the car deck?', refused: false, result: 'Answered', pages: [{ docId: 'manual', name: 'Technical manual', page: 3, version: 1 }] }, minutes(1545));
+  s = apply(s, 'tomas', { do: 'publish', docId: 'manual', title: 'MV Skarven Technical Manual', groups: base.grants.manual, version: 2 }, minutes(1515));
   s = apply(s, 'mira', { do: 'setActive', personId: 'per', on: false }, minutes(1490));
   const extra = [{ reader: 'ines', question: 'Can I swap my shift with a captain?' }, { reader: 'elin', question: 'Do we pay for parking at the harbour?' }, { reader: 'leo', question: 'How strong can the wind be for a crane lift?' }];
   [...golden.filter((g, i) => i % 2 === 0 || !g.expected), ...extra].forEach((g, i) => {
@@ -263,9 +300,36 @@ export function visibleLog(s: State, actorId: string): LogEntry[] {
   const own = s.log.filter((e) => e.org === actor.org);
   if (actor.roles.includes('auditor')) return own;
   if (!actor.roles.includes('admin')) return [];
-  return own.map((e) => (e.kind === 'question' ? { ...e, text: '', sources: [] } : e));
+  return own.map((e) => (e.kind === 'question' ? { ...e, text: '', sources: [], pages: undefined } : e));
 }
 
 /** Test questions of one organisation. Ones whose passage was replaced wait in review instead. */
 export const questionsOf = (s: State, org: string | null, withStale = false): Golden[] =>
   [...golden, ...s.added].filter((g) => personOf(s, g.reader).org === org && (withStale || !g.expected || passageById.has(g.expected)));
+
+/** A person's own questions, newest first, without the ones they deleted. */
+export const historyOf = (s: State, personId: string) => s.log.filter((e) => e.personId === personId && e.kind === 'question' && !e.forgotten && e.result !== 'Rated wrong');
+
+/** What a sign-in tells the app. It says who someone is, not what they may read. */
+export interface Identity { email: string; name: string; org: string | null; roles: string[] }
+
+/**
+ * Finds the person behind a sign-in. Roles in the token only matter the first
+ * time. After that the app's own record decides, so a change takes effect at once.
+ */
+export function arrive(s: State, who: Identity): { state: State; id: string } | null {
+  const known = s.people.find((p) => p.email.toLowerCase() === who.email.toLowerCase());
+  if (known) {
+    if (known.org !== who.org) return null;
+    return { state: known.invited ? apply(s, known.id, { do: 'accept', personId: known.id, name: who.name }) : s, id: known.id };
+  }
+  const org = s.orgs.find((o) => o.id === who.org);
+  const operator = !who.org && who.roles.includes('operator');
+  if (!org && !operator) return null;
+  const given = orgRoles.filter((r) => who.roles.includes(r));
+  const roles: Role[] = operator ? ['operator'] : given.includes('admin') ? given.filter((r) => r !== 'auditor') : given;
+  const id = `p${s.next}`;
+  const everyone = s.groups.find((g) => g.org === who.org);
+  const added: State = { ...s, next: s.next + 1, people: [...s.people, { id, org: org?.id ?? null, name: who.name || who.email, email: who.email, job: 'Joined through Keycloak', roles, groups: everyone ? [everyone.id] : [], active: true }] };
+  return { state: { ...added, next: added.next + 1, log: [{ id: added.next, at: Date.now(), org: org?.id ?? null, personId: id, kind: 'access', text: 'Signed in for the first time', result: '', sources: [] }, ...added.log] }, id };
+}

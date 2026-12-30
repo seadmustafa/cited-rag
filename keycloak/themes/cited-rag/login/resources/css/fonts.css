@@ -1,0 +1,7 @@
+/* The app bundles the same font, so only Keycloak loads this file. */
+@font-face {
+  font-family: 'Schibsted Grotesk Variable';
+  src: url('../fonts/schibsted-grotesk-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}

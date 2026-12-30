@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { orgRoles, personOf, roleNames, why } from '../access';
+import { orgRoles, personOf, roleNames, why, type Command } from '../access';
 import { docs } from '../data/corpus';
 import { blockedBy, Toggle, type ManageProps } from './Manage';
 import { useBands } from './useBands';
 
 export function People(props: ManageProps) {
-  const { state, actorId, act } = props;
+  const { state, actorId, act, openInvitation } = props;
   const org = personOf(state, actorId).org!;
   const people = state.people.filter((p) => p.org === org);
   const groups = state.groups.filter((g) => g.org === org);
   const orgDocs = docs.filter((d) => d.org === org);
   const [picked, setPicked] = useState(people.find((p) => p.id !== actorId)!.id);
   const [inviting, setInviting] = useState(false);
+  const [taken, setTaken] = useState('');
   const blocked = blockedBy(props);
   const p = personOf(state, picked);
   const live = p.active && !p.invited;
@@ -43,13 +44,18 @@ export function People(props: ManageProps) {
           <form className="form" onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            act({ do: 'invite', name: String(f.get('name')).trim(), job: String(f.get('job')).trim(), groups: [groups[0].id] });
+            const command: Command = { do: 'invite', name: String(f.get('name')).trim(), email: String(f.get('email')).trim(), job: String(f.get('job')).trim(), groups: [groups[0].id] };
+            const no = blocked(command);
+            setTaken(no ?? '');
+            if (no) return;
+            act(command);
             setPicked(`p${state.next}`);
             setInviting(false);
           }}>
             <label htmlFor="name">Name</label><input id="name" name="name" required pattern=".*\S.*" maxLength={60} />
+            <label htmlFor="email">E-mail</label><input id="email" name="email" type="email" required maxLength={120} aria-invalid={!!taken} aria-describedby="taken" onChange={() => setTaken('')} /><span id="taken" role="alert">{taken}</span>
             <label htmlFor="job">Job</label><input id="job" name="job" required pattern=".*\S.*" maxLength={60} />
-            <p>They join {groups[0].name} as a reader. This demo sends no e-mail.</p>
+            <p>They join {groups[0].name} as a reader. {openInvitation ? 'This demo sends no e-mail, but you can open the invitation yourself.' : 'To send a real invitation, run keycloak/invite.mjs. Sending from here comes with the backend.'}</p>
             <div className="row"><button className="run">Invite</button><button type="button" className="plain" onClick={() => setInviting(false)}>Cancel</button></div>
           </form>
         ) : <button className="run" onClick={() => setInviting(true)}>Invite a person</button>}
@@ -58,6 +64,7 @@ export function People(props: ManageProps) {
       <section className="access" aria-label={`Access of ${p.name}`}>
         <header>
           <h2>{live ? `${p.name} can open ${open} of ${orgDocs.length} documents` : p.invited ? `${p.name} has not accepted the invitation` : `${p.name} is suspended and can open nothing`}</h2>
+          {p.invited && openInvitation && <button className="run letter" onClick={() => openInvitation(p.id)}>Open the invitation as {p.name}</button>}
           <div className="row">
             {orgRoles.map((role) => {
               const on = p.roles.includes(role);

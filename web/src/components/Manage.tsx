@@ -6,6 +6,8 @@ export interface ManageProps {
   state: State;
   actorId: string;
   act: (command: Command) => void;
+  /** Demo only: opens the page an invited person would get by e-mail. */
+  openInvitation?: (personId: string) => void;
 }
 
 /** An on/off control that says why when it cannot be used. */

@@ -4,6 +4,7 @@ import { when, type ManageProps } from './Manage';
 
 const kinds: [LogKind | 'all', string][] = [['all', 'Everything'], ['question', 'Questions'], ['access', 'Access'], ['document', 'Documents'], ['settings', 'Settings']];
 const HOUR = 3_600_000;
+const words = (e: LogEntry) => (e.forgotten ? 'A question its reader has deleted' : e.text || 'Asked a question');
 const isNo = (e: LogEntry) => /Refused|wrong/.test(e.result);
 
 export function Log({ state, actorId }: ManageProps) {
@@ -33,7 +34,7 @@ export function Log({ state, actorId }: ManageProps) {
   const copy = async () => {
     // A leading =, + or @ would run as a formula in a spreadsheet.
     const cell = (v: string) => `"${v.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const csv = [['Time', 'Person', 'Kind', 'What', 'Result', 'Sources'], ...rows.map((e) => [new Date(e.at).toISOString(), name(e), e.kind, e.text || 'Question', e.result, e.sources.join('; ')])].map((r) => r.map(cell).join(',')).join('\n');
+    const csv = [['Time', 'Person', 'Kind', 'What', 'Result', 'Sources'], ...rows.map((e) => [new Date(e.at).toISOString(), name(e), e.kind, words(e), e.result, e.sources.join('; ')])].map((r) => r.map(cell).join(',')).join('\n');
     try { await navigator.clipboard.writeText(csv); setCopied('Copied'); } catch { setCopied('Copy was blocked'); }
     setTimeout(() => setCopied(''), 1800);
   };
@@ -50,7 +51,7 @@ export function Log({ state, actorId }: ManageProps) {
               <span>{personOf(state, id).name}</span>
               <div>{all.filter((e) => e.personId === id).map((e) => (
                 <button key={e.id} className={`mark k-${e.kind}${isNo(e) ? ' is-no' : ''}${rows.includes(e) ? '' : ' is-out'}`} aria-pressed={e === entry}
-                  style={{ left: `${x(e.at)}%`, '--at': x(e.at) / 100 } as CSSProperties} aria-label={`${when(e.at)}, ${name(e)}, ${e.text || 'asked a question'}. ${e.result}`} onClick={() => setPicked(e.id)} />
+                  style={{ left: `${x(e.at)}%`, '--at': x(e.at) / 100 } as CSSProperties} aria-label={`${when(e.at)}, ${name(e)}, ${words(e)}. ${e.result}`} onClick={() => setPicked(e.id)} />
               ))}</div>
             </div>
           ))}
@@ -59,8 +60,8 @@ export function Log({ state, actorId }: ManageProps) {
         </div>
         {entry && (
           <section className="entry" key={entry.id} aria-live="polite">
-            <div><p>{when(entry.at)}, {name(entry)}</p><h2>{entry.text || 'Asked a question'}</h2></div>
-            <div>{entry.result && <b>{entry.result}</b>}{entry.sources.map((s) => <span key={s}>{s}</span>)}{!entry.sources.length && entry.kind === 'question' && <span>{entry.text ? 'No page was used.' : 'The pages used are visible to an auditor.'}</span>}</div>
+            <div><p>{when(entry.at)}, {name(entry)}</p><h2>{words(entry)}</h2></div>
+            <div>{entry.result && <b>{entry.result}</b>}{entry.sources.map((s) => <span key={s}>{s}</span>)}{!entry.sources.length && entry.kind === 'question' && <span>{entry.text || entry.forgotten ? 'No page was used.' : 'The pages used are visible to an auditor.'}</span>}</div>
           </section>
         )}
         <section className="book">
@@ -73,7 +74,7 @@ export function Log({ state, actorId }: ManageProps) {
           <ol className="log">{rows.map((e) => (
             <li key={e.id} className={e === entry ? 'is-picked' : ''}>
               <button onClick={() => { setPicked(e.id); document.querySelector('.lanes')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }}>
-                <time dateTime={new Date(e.at).toISOString()}>{when(e.at)}</time><b>{name(e)}</b><span>{e.text || 'Asked a question'}</span><em>{e.result}</em>
+                <time dateTime={new Date(e.at).toISOString()}>{when(e.at)}</time><b>{name(e)}</b><span>{words(e)}</span><em>{e.result}</em>
               </button>
             </li>
           ))}</ol>

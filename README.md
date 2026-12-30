@@ -4,21 +4,52 @@ Ask a question about your documents. Every claim in the answer leads to the page
 
 ![A question is asked, pages light up as they are searched, and a yellow stroke joins the answer to its source page](docs/images/demo.gif)
 
-> **Status: design phase.** The interface works as a prototype in the browser. There is no backend and no language model yet. The plan for both is in [`docs/`](docs/README.md).
+> **Status: design phase.** The interface works as a prototype in the browser. Sign-in through Keycloak is real. There is no backend and no language model yet. The plan for both is in [`docs/`](docs/README.md).
 
 ## What makes it different
 
 - **Sources you can see.** Each claim is tied to one passage on one page, and the interface takes you there.
+- **Questions that build on each other.** Ask "And how fast is it paid?" and see what was really searched for.
 - **Permissions before ranking.** A page you may not open never enters the search.
 - **Administrators cannot read.** Roles decide what you can do, groups decide what you can read. Running the system opens no document.
 - **Organisations stay apart.** Separate people, documents, limits and search statistics.
 - **Hard questions in steps.** Research mode runs several searches, follows references between clauses, and shows what it could not find.
 - **It can say no.** If the documents do not hold the answer, you get a refusal and the closest pages.
+- **Old answers stay honest.** Your history shows when a source was replaced, and what changed in it.
 - **Quality that can block a merge.** A set of test questions is planned to run on every pull request.
 
-## Try the prototype
+## Try it with a real sign-in
 
-Needs Node.js 22 or later.
+Needs Docker and Node.js 22 or later.
+
+```bash
+docker compose up -d --wait
+cd web
+npm install
+npm run dev:keycloak
+```
+
+Open http://localhost:5173. Keycloak asks who you are, on pages in the project's own design. Every demo account has the password `harbour-demo-26`:
+
+| E-mail | Role |
+| --- | --- |
+| `ines@halden.example` | Reader |
+| `tomas@halden.example`, `ruth@…`, `elin@…` | Document owners |
+| `jonas@halden.example` | Auditor |
+| `mira@halden.example` | Administrator |
+| `per@halden.example` | Suspended |
+| `anja@brygga.example`, `leo@…` | A second organisation |
+| `sami@cited-rag.example` | Platform operator |
+
+To see an invitation from start to finish, run this from the main folder and open the e-mail at http://localhost:8025:
+
+```bash
+node keycloak/invite.mjs halden kari@halden.example Kari Lie
+```
+
+Keycloak's own console is at http://localhost:8081, with `admin` and `admin`. These passwords are public, so use this setup on your own computer only.
+
+## Try it without Docker
 
 ```bash
 cd web
@@ -26,17 +57,19 @@ npm install
 npm run dev
 ```
 
-Things to try, with the account menu in the top corner:
+Here the sign-in is simulated: pick a person, no password. The account menu in the top corner switches between them. Things to try:
 
-1. As **Ines**, ask what to do when the bow door alarm sounds, and select each claim.
-2. Ask who pays for the fuel if the charter is cancelled. She gets a refusal.
-3. As **Mira**, the administrator, add Ines to Fleet office. Go back to Ines and ask again.
-4. As **Ruth**, turn on **Research** and pick the second example.
-5. As **Tomas**, add a document of your own and ask about it.
-6. As **Mira**, lower the evidence needed under **Settings** until the gate fails.
-7. As **Sami**, the platform operator, look at what can and cannot be seen.
+1. As **Ines**, ask what to do when the bow door alarm sounds, and select each claim. Then ask "Has it happened before?"
+2. Open **History**, pick the sprinkler question at the bottom and see what changed in the manual since.
+3. Ask who pays for the fuel if the charter is cancelled. She gets a refusal.
+4. As **Mira**, the administrator, add Ines to Fleet office. Go back to Ines and ask again.
+5. As **Ruth**, turn on **Research** and pick the second example.
+6. As **Tomas**, add a document of your own and ask about it. Then delete it.
+7. As **Mira**, invite somebody, and open the invitation as that person.
+8. As **Mira**, lower the evidence needed under **Settings** until the gate fails.
+9. As **Sami**, the platform operator, look at what can and cannot be seen.
 
-`npm test` checks retrieval, refusals, citations, research, roles and the separation of organisations. `npm run build` writes the whole demo to one HTML file.
+`npm test` checks retrieval, refusals, citations, research, follow-ups, version comparison, roles and the separation of organisations. `npm run build` writes the whole demo to one HTML file.
 
 ## What is real and what is not
 
@@ -44,22 +77,25 @@ Things to try, with the account menu in the top corner:
 | --- | --- |
 | Search, ranking, permissions, quality numbers | Computed in your browser, by a small stand-in engine |
 | Search by meaning | Imitated with synonyms and letter patterns, not an embedding model |
-| Answers | Written by hand for six questions. Other questions get the best passage, word for word |
+| Answers | Written by hand for seven questions. Other questions get the best passage, word for word |
 | Roles, groups, organisations, log, review, settings | Work, in memory. Reloading the page resets them |
 | Research | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
+| Follow-ups | Rewritten by hand for eight. Others are joined to the question before |
 | Adding documents | Text and Markdown. No PDF yet |
 | Cost | An estimate from list prices. Nothing is billed |
-| Sign-in | A menu. Anyone can be anyone |
+| Sign-in with Docker | Real: Keycloak, passwords, sessions, invitations by e-mail |
+| Protection behind the sign-in | None yet. The invented documents are part of the page, and no server checks the token |
+| Sign-in without Docker | Simulated |
 | Quality numbers | Show how the test works. The engine was tuned on the same 19 questions |
 | Halden Ferries, Brygga Boatyard and their documents | Invented |
 
 ## Where it is going
 
-Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, React and TypeScript.
+Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, Keycloak, React and TypeScript.
 
 | Phase | Result |
 | --- | --- |
-| **0. Design** | Prototype and plan, ready for review |
+| **0. Design** | Prototype, sign-in and plan, ready for review |
 | 1. Foundation | Organisations, roles, row-level security, log, CI |
 | 2. Ingestion | PDF and DOCX files become passages with positions |
 | 3. Retrieval | Hybrid search, re-ranking and the quality gate |

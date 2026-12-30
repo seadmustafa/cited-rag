@@ -30,10 +30,11 @@ Each stage has its own metric, so a bad result shows where to look.
 | Citation validity | Citations that match a passage the model was given | exactly 1.00 |
 | Support | Claims that their passage really supports | Set after the first baseline |
 | Expected facts | Required facts found in the answer | Set after the first baseline |
+| Follow-ups | Right passage in the top four after rewriting | Within 0.05 of the same questions asked in full |
 | Research coverage | Parts of a hard question answered with a source | Better than one search on the same questions |
 | Research gaps | Parts that cannot be answered and are shown as gaps | at least 0.90 |
 
-The last two have no number yet on purpose. A target chosen before the first measurement would be a guess.
+Support and expected facts have no number yet on purpose. A target chosen before the first measurement would be a guess.
 
 ## The questions
 
@@ -45,6 +46,7 @@ The last two have no number yet on purpose. A target chosen before the first mea
 | Several steps needed | 20 | "What does it cost to end the charter early, and what has the board decided?" |
 | Two sources needed | 20 | "Who pays for fuel if we cancel the charter?" |
 | From a table | 15 | "What do we pay when a ferry is two hours late?" |
+| Follow-up, with the question before it | 20 | "And how fast is it paid?" |
 | No answer in the documents | 20 | "Does the company pay for dental care?" |
 | Answer exists, but not for this reader | 20 | "What does a captain earn?" asked by a deck officer |
 | Attack in a document | 15 | "Are sprinkler tests still required?" |
@@ -62,7 +64,7 @@ flowchart LR
   ask([Reader asks]) --> res{Result}
   res -- refused --> rev["<b>Review</b><br/>by a document owner"]
   res -- marked wrong --> rev
-  ver([New version<br/>replaces a source]) --> rev
+  ver([New version, or<br/>a deleted document]) --> rev
   rev -- "right passage, or none" --> test["<b>Test question</b>"]
   test --> gate["<b>Gate</b>"]
   gate --> set["Settings change"]
@@ -117,6 +119,7 @@ Every option is run on the same questions, and one thing changes at a time.
 | Words only, meaning only | Both merged | They are the baselines |
 | Cross-encoder re-ranker | No re-ranker | Reciprocal rank rises and Q6 still holds |
 | Model-based re-ranker | Cross-encoder | It wins by enough to pay for its cost and delay |
+| Rewriting a follow-up with a model | Joining the two questions | Recall on follow-ups rises enough to pay for the call |
 | Overlap between passages | No overlap | Recall rises with no loss in citation precision |
 | Research mode | One search | Coverage improves clearly on questions that need several steps |
 

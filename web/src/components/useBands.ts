@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
+/** Where an element rests in the layout. An entry animation moves what is seen, not this. */
+function rest(el: HTMLElement) {
+  let [left, top] = [0, 0];
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) { left += e.offsetLeft; top += e.offsetTop; }
+  const [width, height] = [el.offsetWidth, el.offsetHeight];
+  return { left, top, width, height, right: left + width, bottom: top + height };
+}
+
 /** Draws a filled band between pairs of elements, the same stroke that joins a claim to its source. */
 export function useBands(pairs: [from: string, to: string][]) {
   const box = useRef<HTMLDivElement>(null);
@@ -10,11 +18,11 @@ export function useBands(pairs: [from: string, to: string][]) {
     const root = box.current;
     if (!root) return;
     const draw = () => {
-      const o = root.getBoundingClientRect();
-      const at = (id: string) => root.querySelector(`[data-band="${id}"]`)?.getBoundingClientRect();
+      const o = rest(root);
+      const at = (id: string) => { const el = root.querySelector<HTMLElement>(`[data-band="${id}"]`); return el && rest(el); };
       const keys = wanted.split('|').filter(Boolean);
       // Bands that share an end share its height.
-      const slice = (r: DOMRect, all: string[], key: string) => {
+      const slice = (r: ReturnType<typeof rest>, all: string[], key: string) => {
         const h = r.height / all.length;
         const top = r.top + all.indexOf(key) * h;
         return [top, top + h];

@@ -58,7 +58,7 @@ function Passage({ block, id, mark, target }: { block: Block; id: string; mark?:
 
 export function Page({ docId, page, marks, target }: Props) {
   const doc = docById.get(docId)!;
-  const [title, subtitle] = (doc.version === 1 && head[docId]) || [doc.title, `Version ${doc.version}`];
+  const [title, subtitle] = (doc.face !== 'plain' && head[docId]) || [doc.title, `Version ${doc.version}`];
   return (
     <article className={`page face-${doc.face}`} style={{ '--p': page } as CSSProperties}>
       <header><strong>{title}</strong><span>{subtitle}</span></header>

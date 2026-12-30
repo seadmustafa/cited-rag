@@ -1,4 +1,4 @@
-import { docs } from '../data/corpus';
+import { docs, replaced } from '../data/corpus';
 import type { Config, Doc, Passage, Ranked, Readable, Trace } from './types';
 
 /*
@@ -104,14 +104,36 @@ const indexOf = (org: string) => {
   return found;
 };
 
+/** Replaced versions, oldest first. Never searched, only compared. */
+export const oldVersions = new Map<string, Doc[]>();
+for (const doc of replaced) oldVersions.set(doc.id, [...(oldVersions.get(doc.id) ?? []), doc]);
+
+function dropPassages(docId: string) {
+  for (let i = passages.length - 1; i >= 0; i--)
+    if (passages[i].docId === docId) passageById.delete(passages.splice(i, 1)[0].id);
+}
+
+/** Takes a document and all its versions out of the search. The caller decides who may do it. */
+export function removeFromIndex(docId: string) {
+  const at = docs.findIndex((d) => d.id === docId);
+  if (at < 0) return;
+  const [{ org }] = docs.splice(at, 1);
+  docById.delete(docId);
+  oldVersions.delete(docId);
+  dropPassages(docId);
+  indexes.delete(org);
+}
+
 /** Makes a document, or a new version of one, searchable. The caller decides who may read it. */
 export function putInIndex(doc: Doc) {
   const at = docs.findIndex((d) => d.id === doc.id);
   if (at < 0) docs.push(doc);
-  else docs[at] = doc;
+  else {
+    oldVersions.set(doc.id, [...(oldVersions.get(doc.id) ?? []), docs[at]]);
+    docs[at] = doc;
+  }
   docById.set(doc.id, doc);
-  for (let i = passages.length - 1; i >= 0; i--)
-    if (passages[i].docId === doc.id) passageById.delete(passages.splice(i, 1)[0].id);
+  dropPassages(doc.id);
   const added = toPassages(doc);
   for (const p of added) {
     passages.push(p);

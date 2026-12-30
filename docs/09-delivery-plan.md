@@ -29,18 +29,20 @@ flowchart LR
 
 | Phase | Outcome a visitor can see | Size | Requirements |
 | --- | --- | --- | --- |
-| 0. Design | A clickable prototype of every screen, and this plan | **Ready for review** | |
-| 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 27 | R5, R12, R13, R16 |
-| 2. Ingestion | Upload a PDF and see its passages on the page | 21 | R1, R11, R15 |
+| 0. Design | A clickable prototype of every screen, sign-in through Keycloak, and this plan | **Ready for review** | R21 |
+| 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 25 | R5, R12, R13, R16, R21 |
+| 2. Ingestion | Upload a PDF and see its passages on the page | 23 | R1, R11, R15, R24 |
 | 3. Retrieval | Real quality numbers, enforced by CI | 26 | R2, R5, R8, R12 |
-| 4. Answers | Ask by API and get cited claims or a refusal | 24 | R3, R6, R7, R20 |
+| 4. Answers | Ask by API and get cited claims or a refusal | 29 | R3, R6, R7, R20, R23 |
 | 5. Research | A hard question, answered in visible steps | 14 | R17 |
-| 6. Reader interface | The prototype's reader side, on real documents | 20 | R4, R9, R10 |
-| 7. Administration | People, documents, review, log, settings and organisations | 35 | R13 to R16, R18 to R20 |
-| 8. Hardening | Security tests, load numbers, accessibility report | 24 | R7 |
+| 6. Reader interface | The prototype's reader side, on real documents | 24 | R4, R9, R10, R23, R25 |
+| 7. Administration | People, documents, review, log, settings and organisations | 35 | R13 to R16, R18 to R20, R22, R24 |
+| 8. Hardening | Security tests, load numbers, accessibility report | 26 | R7 |
 | 9. Launch | A public demo, a video and an article | 13 | |
 
-Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. The total is 204. Everything in the table is part of version 1. There are no dates here, because no work has been timed yet. After phase 1 the pace is known and dates can be added.
+Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. The total is 215. Everything in the table is part of version 1. There are no dates here, because no work has been timed yet. After phase 1 the pace is known and dates can be added.
+
+**Part of phase 1 is already done.** Signing in needed Keycloak, so these pieces came early: the identity provider with its demo people (half of 1.2), the browser side of sign-in (part of 1.5) and the screens around it (most of 6.4). The points above count only what is left. Nothing on the server exists yet.
 
 **Organisations and roles are in phase 1, not added later.** Both touch every table and every query. Adding them to a finished system means checking every line again.
 
@@ -69,10 +71,10 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
 | 1.1 | Repository layout, `api/` with Spring Boot, module boundary test | 2 | |
-| 1.2 | Compose file: PostgreSQL with pgvector, MinIO, identity provider with the demo people | 2 | |
+| 1.2 | Compose file: add PostgreSQL with pgvector and MinIO. *Keycloak and the demo people: done* | 1 | |
 | 1.3 | Database migrations: organisations, people, roles, groups, documents, passages, grants | 5 | 1.2 |
 | 1.4 | Row-level security: organisation first, then group or owner, and the database roles | 5 | 1.3 |
-| 1.5 | Sign-in, with person and organisation set for each transaction | 3 | 1.4 |
+| 1.5 | Check Keycloak's token, find the person, set person and organisation for each transaction. *Browser side: done* | 2 | 1.4 |
 | 1.6 | CI: build, tests on real PostgreSQL, web checks | 2 | 1.1 |
 | 1.7 | Rules for roles, moved from the prototype with their tests | 3 | 1.5 |
 | 1.8 | Append-only log, written in the same transaction as the change | 2 | 1.3 |
@@ -91,8 +93,9 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 2.5 | Local embeddings in batches | 2 | 2.4 |
 | 2.6 | Versions, and going live in one step | 2 | 2.4 |
 | 2.7 | Flag for instruction-like text | 1 | 2.4 |
+| 2.8 | Delete a document with its versions, claims and files, and count the impact first | 2 | 2.6 |
 
-**Done when** all demo documents are ingested, every passage has a page and a position, no table is cut, and a failed file leaves nothing behind.
+**Done when** all demo documents are ingested, every passage has a page and a position, no table is cut, a failed file leaves nothing behind, and no text of a deleted document can be found in any table.
 
 ### Phase 3. Retrieval and quality gate
 
@@ -121,6 +124,8 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 4.6 | Support judge, with 100 hand-labelled claims | 5 | 4.2 |
 | 4.7 | Attack documents in the evaluation | 1 | 4.3 |
 | 4.8 | Token counting, and quotes when an organisation reaches its limit | 3 | 4.5 |
+| 4.9 | Rewrite a follow-up from questions only (ADR 10) | 3 | 4.4 |
+| 4.10 | Test group for follow-ups, compared with the same questions in full | 2 | 4.9 |
 
 **Done when** citation validity is 1.00, refusal metrics pass, no planted instruction is followed in the test set, and the judge agrees with at least 90% of the labels.
 
@@ -144,10 +149,12 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 6.1 | HTTP version of `RagClient`, types generated from OpenAPI | 3 | 4.4 |
 | 6.2 | Real PDF pages, highlights from stored positions | 5 | 2.3 |
 | 6.3 | Claims that arrive one by one, and claims with several sources | 3 | 6.1 |
-| 6.4 | Sign-in, and screens by role | 2 | 1.7 |
+| 6.4 | Roles from the API instead of the page, and expired sessions. *Sign-in screens: done* | 1 | 1.7 |
 | 6.5 | Question history that checks access, and marking an answer as wrong | 3 | 6.1 |
 | 6.6 | Research steps from the live stream | 2 | 5.2, 6.3 |
 | 6.7 | Browser tests for the main paths | 2 | 6.3 |
+| 6.8 | Compare two versions, passage by passage | 3 | 2.6 |
+| 6.9 | Conversation with follow-ups on the real stream | 2 | 4.9, 6.3 |
 
 **Done when** the example questions work end to end on real files, the stroke lands on the right lines at every width, and lost connections are handled.
 
@@ -155,9 +162,9 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
-| 7.1 | People: invitations, suspension, roles, groups | 5 | 1.7 |
+| 7.1 | People: invitations through Keycloak, suspension, roles, groups | 5 | 1.7 |
 | 7.2 | Access preview with reasons, without text | 3 | 7.1 |
-| 7.3 | Documents: upload, versions, groups, failed files | 5 | 2.6 |
+| 7.3 | Documents: upload, versions, groups, deletion, failed files | 5 | 2.6 |
 | 7.4 | Review queue and test questions for each organisation | 5 | 3.2, 6.5 |
 | 7.5 | Settings with a trial run, and the gate on the server | 3 | 3.7 |
 | 7.6 | Usage, estimate and monthly limit | 3 | 4.8 |
@@ -178,6 +185,7 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 | 8.4 | Limits per reader, and fair sharing between organisations | 3 | 7.6 |
 | 8.5 | Screen-reader and keyboard pass on every screen, fixes | 5 | 7.3 |
 | 8.6 | Backup, a tested restore, and export of one organisation | 3 | |
+| 8.7 | Keycloak outside a laptop: own database, HTTPS, no demo accounts, updates | 2 | 1.5 |
 
 **Done when** every threat has a passing test, targets Q5 to Q8 are met or the miss is documented, and a restore has been done once.
 
@@ -230,6 +238,7 @@ Yellow tasks carry the most uncertainty. Three pieces can start early and shorte
 | The local re-ranker is too slow without a GPU | Medium | Medium | Smaller model, fewer candidates, or a model-based one | Over 400 ms for 20 passages in 3.5 |
 | Spring AI does not expose what citations need | Medium | Medium | Call the Anthropic Java SDK directly behind the same interface | Result of 4.1 |
 | A policy mistake opens a path between organisations | Low | Very high | Restrictive policies, foreign keys with `org_id`, T11 on every pull request | Any crossed row in a test |
+| A person differs between Keycloak and our tables | Medium | Medium | Our table decides. A nightly check lists the differences | An invited person who cannot get in |
 | Research costs more than it gives | Medium | Medium | Step limit, decision in 5.5, mode stays off if it does not win | Coverage equal to one search |
 | Version 1 is large for one maintainer | High | High | Milestones A to E each leave something usable. After D, launch can go first and hardening of rare cases can follow | A phase takes twice its points |
 | Test questions are too easy | Medium | High | Reworded and unanswerable groups, held-out set, questions by a second person | Everything scores near 100% |

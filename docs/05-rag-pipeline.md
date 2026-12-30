@@ -34,6 +34,29 @@ A version goes live only when every passage is stored. Readers never search half
 | Add the heading path to the text that is embedded | "5. Fuel" says more than the paragraph alone |
 | No overlap | Overlap makes two passages compete for one citation. Revisit if tests show lost context |
 
+## From a follow-up to a question
+
+```mermaid
+flowchart LR
+  q([Question]) --> f{"Follows an<br/>earlier one?"}
+  f -- no --> s
+  f -- yes --> r["<b>Rewrite</b><br/>sees both questions,<br/>nothing else"]
+  r --> show["Show what will<br/>be searched for"] --> s["<b>Ordinary search</b><br/>same permissions, same gate"]
+  show -. my words only .-> s
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  class r,s core
+  class q,show mark
+```
+
+| Asked | After | Searched for |
+| --- | --- | --- |
+| "And how fast is it paid?" | "Can a passenger get a refund if fog cancels the crossing?" | "How soon is a refund paid?" |
+| "Has it happened before?" | "What do I do if the bow door alarm sounds at sea?" | "When did the bow door alarm sound before?" |
+
+The rewriting step never sees an answer or a passage, for the reasons in [ADR 10](adr/0010-follow-ups-see-questions-only.md). Nothing from the earlier search is reused, so a follow-up cannot carry old access along.
+
 ## From question to evidence
 
 ```mermaid
@@ -170,7 +193,8 @@ The prototype runs in the browser, with a stand-in for each part.
 | By words | BM25 | PostgreSQL full-text search |
 | Merge | Reciprocal rank fusion | The same |
 | Re-rank | Share of the question's words covered | Cross-encoder or model-based re-ranker |
-| Answer | Written by hand for six questions, a quote for the rest | Claude with citations |
+| Answer | Written by hand for seven questions, a quote for the rest | Claude with citations |
 | Permissions | Filter before ranking | Row-level security, plus the same filter |
 | Research plan | Written by hand for two questions. Others are split at commas and "and" | A model call that returns two to four questions |
+| Follow-ups | Written by hand for eight. Others are joined to the earlier question | A short model call |
 | Adding documents | Text and Markdown, in the browser tab | PDF, DOCX and Markdown |

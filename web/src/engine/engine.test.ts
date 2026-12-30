@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { written } from '../data/questions';
+import { followUps, written } from '../data/questions';
 import { createLocalClient } from './client';
 import { createInitialState, readableFor } from '../access';
 import { countLeaks, evaluateOne, GATE, golden, summarise } from './evaluate';
@@ -58,4 +58,15 @@ it('flags the planted instruction and never answers from it', () => {
   const bad = passages.filter((p) => p.suspicious);
   expect(bad.map((p) => p.id)).toEqual(['email-1-1']);
   expect(retrieve('Are sprinkler tests still required?', can('ines')).reranked[0].id).not.toBe('email-1-1');
+});
+
+describe('ready-made follow-ups', () => {
+  it('each finds a source for the person who can read it', async () => {
+    const unanswered: string[] = [];
+    for (const f of followUps) {
+      const events = await ask(f.means, /charter|vessel/.test(f.means) ? 'ruth' : 'ines');
+      if (!events.some((e) => e.type === 'answer')) unanswered.push(f.asked);
+    }
+    expect(unanswered).toEqual([]);
+  });
 });

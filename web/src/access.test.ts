@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { apply, areasFor, createInitialState, personOf, questionsOf, readableFor, refuse, visibleLog, type Command } from './access';
+import { apply, areasFor, arrive, historyOf, createInitialState, personOf, questionsOf, readableFor, refuse, visibleLog, type Command } from './access';
 import { golden, runGate } from './engine/evaluate';
-import { defaults, docById, passageById, passages, putInIndex, retrieve } from './engine';
+import { defaults, docById, isAnswerable, oldVersions, passageById, passages, putInIndex, removeFromIndex, retrieve } from './engine';
+import { compare } from './engine/diff';
+import { resolve } from './engine/followUp';
+import { followUps } from './data/questions';
 import { MAX_STEPS, planFor, research } from './engine/research';
 import type { RagEvent } from './engine/types';
 import { plans } from './data/questions';
@@ -33,7 +36,7 @@ describe('rules', () => {
     ['a group from another organisation', 'mira', { do: 'setGroup', personId: 'ines', groupId: 'b-sales', on: true }],
     ['opening a document to another organisation', 'tomas', { do: 'setGrant', docId: 'charter', groupId: 'b-staff', on: true }],
     ['an administrator making an operator', 'mira', { do: 'setRole', personId: 'ines', role: 'operator', on: true }],
-    ['an administrator creating an organisation', 'mira', { do: 'createOrg', name: 'x', admin: 'y', limit: 1 }],
+    ['an administrator creating an organisation', 'mira', { do: 'createOrg', name: 'x', admin: 'y', email: 'y@x.example', limit: 1 }],
     ['settings that fail the gate', 'mira', { do: 'saveConfig', config: defaults, gatePassed: false }],
   ];
   it.each(refused)('refuses %s', (_, actor, command) => {
@@ -120,4 +123,86 @@ it('hides what people asked from administrators', () => {
   expect(visibleLog(s, 'mira').filter((e) => e.kind === 'question').every((e) => !e.text && !e.sources.length)).toBe(true);
   expect(visibleLog(s, 'mira').every((e) => e.org === 'halden')).toBe(true);
   expect(visibleLog(s, 'ines')).toEqual([]);
+});
+
+describe('signing in', () => {
+  const who = { email: 'kari@halden.example', name: 'Kari Lie', org: 'halden', roles: [] as string[] };
+  it('matches a known person by e-mail and ignores the roles in the token', () => {
+    const found = arrive(s, { email: 'INES@halden.example', name: 'x', org: 'halden', roles: ['admin'] })!;
+    expect(found.id).toBe('ines');
+    expect(personOf(found.state, 'ines').roles).toEqual([]);
+  });
+  it('gives a new person the first group and the roles from the token', () => {
+    const { state, id } = arrive(s, { ...who, roles: ['owner', 'operator'] })!;
+    expect(personOf(state, id)).toMatchObject({ org: 'halden', roles: ['owner'], groups: ['staff'] });
+  });
+  it('never combines administrator and auditor', () => {
+    const { state, id } = arrive(s, { ...who, roles: ['auditor', 'admin'] })!;
+    expect(personOf(state, id).roles).toEqual(['admin']);
+  });
+  it('turns away a person without an organisation, or from another one', () => {
+    expect(arrive(s, { ...who, org: null })).toBeNull();
+    expect(arrive(s, { ...who, org: 'elsewhere', roles: ['admin'] })).toBeNull();
+    expect(arrive(s, { ...who, email: 'ines@halden.example', org: 'brygga' })).toBeNull();
+  });
+  it('an invitation can be accepted by the invited person only', () => {
+    const n = run('mira', { do: 'invite', name: 'Kari Lie', email: who.email, job: 'Mate', groups: ['staff'] });
+    const id = n.people.at(-1)!.id;
+    expect(readableFor(n, id).size).toBe(0);
+    expect(refuse(n, 'ines', { do: 'accept', personId: id, name: 'x' })).toBeTruthy();
+    expect(readableFor(apply(n, id, { do: 'accept', personId: id, name: 'Kari Lie' }), id).has('handbook')).toBe(true);
+    expect(readableFor(arrive(n, who)!.state, id).has('handbook')).toBe(true);
+    expect(refuse(n, 'mira', { do: 'invite', name: 'k', email: who.email, job: 'x', groups: ['staff'] })).toMatch(/already/);
+  });
+});
+
+describe('history', () => {
+  it('holds only your own questions, and a deleted one loses its text everywhere', () => {
+    const mine = historyOf(s, 'ines');
+    expect(mine.length).toBeGreaterThan(3);
+    const wifi = mine.find((e) => e.text === 'What is the wifi password?')!;
+    expect(refuse(s, 'jonas', { do: 'forget', logId: wifi.id })).toBeTruthy();
+    const n = run('ines', { do: 'forget', logId: wifi.id });
+    expect(historyOf(n, 'ines')).toHaveLength(mine.length - 1);
+    expect(JSON.stringify([visibleLog(n, 'jonas'), n.queue])).not.toMatch(/wifi/);
+    expect(n.log).toHaveLength(s.log.length);
+  });
+});
+
+describe('follow-ups', () => {
+  it.each(followUps)('“$asked” finds an answer', ({ before, asked, means }) => {
+    expect(resolve(asked, [before])).toBe(means);
+    expect(isAnswerable(means, retrieve(means, readableFor(s, 'tomas')))).toBe(true);
+  });
+  it('leaves a question that stands alone as it is', () => expect(resolve('How often are the car deck sprinklers tested?', ['Can I bring my dog?'])).toBe('How often are the car deck sprinklers tested?'));
+  it('still understands the first question two turns later', () => expect(resolve('What if we are only two hours late?', ['Can a passenger get a refund if fog cancels the crossing?', 'How soon is a refund paid?'])).toBe('How much do we pay when a ferry is two hours late?'));
+  it('leans on the earlier question when it has to', () => expect(resolve('And in winter?', ['What is the daily dock price?'])).toBe('What is the daily dock price: in winter?'));
+});
+
+describe('versions', () => {
+  it('finds what changed, what is new and what is gone', () => {
+    const rows = compare(oldVersions.get('manual')![0], docById.get('manual')!);
+    const of = (kind: string) => rows.filter((r) => r.kind === kind).map((r) => r.heading);
+    expect(of('changed')).toEqual(['4.2 Before departure', '4.3 Bow door alarm under way', '6.1 Car deck sprinklers']);
+    expect(of('added')).toEqual(['4.4 Resetting the alarm']);
+    expect(of('removed')).toEqual(['6.3 Hose reels']);
+    expect(rows.find((r) => r.heading.startsWith('6.1'))!.before!.filter((p) => p.own).map((p) => p.text)).toEqual(['14']);
+  });
+  it('a replaced version is never searched', () => expect(passages.some((p) => /14 days, one zone/.test(p.text))).toBe(false));
+});
+
+describe('deleting a document', () => {
+  it('takes it out of the search, the comparison and the tests', () => {
+    const command: Command = { do: 'deleteDoc', docId: 'charter', title: 'Charter' };
+    expect(refuse(s, 'mira', command)).toBeTruthy();
+    expect(refuse(s, 'ruth', command)).toBeTruthy();
+    const before = questionsOf(s, 'halden').length;
+    removeFromIndex('charter');
+    const n = run('tomas', command);
+    expect(readableFor(n, 'tomas').has('charter')).toBe(false);
+    expect(retrieve('Who pays for the fuel if we cancel the charter?', readableFor(n, 'tomas')).reranked.some((r) => r.id.startsWith('charter'))).toBe(false);
+    expect(questionsOf(n, 'halden').length).toBe(before - 3);
+    const stale = n.queue.filter((q) => q.why === 'source replaced').map((q) => q.question);
+    for (const g of golden.filter((q) => q.expected?.startsWith('charter'))) expect(stale).toContain(g.question);
+  });
 });

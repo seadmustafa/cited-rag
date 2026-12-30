@@ -14,12 +14,15 @@ Everything else supports that shape. The table is dark red book cloth, so white 
 
 ```mermaid
 flowchart LR
+  L["<b>Sign in</b><br/>or accept an invitation"] --> A
   subgraph reader["Everyone in an organisation"]
     A["<b>Ask</b><br/>pages on the table"] -- quick --> S["<b>Search</b><br/>pages light up"]
     A -- research --> T["<b>Steps</b><br/>several searches"]
     S --> R["<b>Reading</b><br/>answer beside its source"]
     T --> R
     S --> N["<b>No answer</b><br/>closest pages, in grey"]
+    R -- follow-up --> S
+    H["<b>History</b><br/>own questions and their pages"] -- ask again --> S
   end
   subgraph owner["Document owner"]
     D["<b>Documents</b><br/>versions and groups"]
@@ -46,12 +49,43 @@ flowchart LR
   classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef plain fill:#fff,stroke:#64182a,color:#1d1316
-  class A,S,T core
+  class A,S,T,L core
   class R mark
-  class N,D,V,Q,P,C,G,O plain
+  class N,D,V,Q,P,C,G,O,H plain
 ```
 
 A person sees only the screens their roles allow. The menu has no locked entries, because a locked entry is a question the reader cannot answer.
+
+### Sign in
+
+![The sign-in form on the left. A yellow band runs from the e-mail field to a face-down page](images/signin.png)
+
+Before we know who someone is, every page lies face down. The stroke runs from the field being filled in to one of those pages, and moves along with the focus. When the sign-in is accepted, the pages turn over.
+
+In the running project these pages come from Keycloak. They are a theme, not a copy: the theme and the web app share one stylesheet and one script. The single-file prototype has no server, so it simulates the sign-in and says so.
+
+![An invitation with the organisation's name, the e-mail and the person's name](images/invitation.png)
+
+An invitation names the organisation and says what the person will be able to do. The e-mail cannot be changed, because the invitation belongs to it.
+
+```mermaid
+flowchart LR
+  mail([Invitation e-mail]) --> join["<b>Join</b><br/>name and password"]
+  start([Open the app]) --> mailf["<b>E-mail</b>"] --> pass["<b>Password</b>"]
+  pass -- wrong --> pass
+  pass -- forgotten --> reset["<b>Reset</b><br/>link by e-mail"] --> pass
+  join --> who{"Known here,<br/>and active?"}
+  pass --> who
+  who -- yes --> table["<b>First screen<br/>for the role</b>"]
+  who -- no --> stop["<b>One sentence</b><br/>why, and whom to ask"]
+
+  classDef core fill:#64182a,stroke:#64182a,color:#fff
+  classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
+  classDef grey fill:#ece6e7,stroke:#6b5b60,color:#1d1316
+  class mailf,pass,join,reset core
+  class mail,start,table mark
+  class stop grey
+```
 
 ### Ask
 
@@ -64,6 +98,12 @@ The pages are the real pages, scaled down, so each document keeps its own look: 
 ![Search in progress: passages marked in pink and yellow on the pages](images/search.png)
 
 The search plays out on the same table. Pink marks what search by meaning found, blue what search by words found, and yellow what both found. Then the kept pages rise and take a rank number. The ranks come from the search engine; the animation only shows them.
+
+### Follow-up
+
+![Three questions in a row, with the rewritten question under the last one](images/follow-up.png)
+
+The questions of a conversation stand above the answer, tied by one line. Each can be opened again with its own sources. Under a follow-up the reader sees what was really searched for, and can search for their own words instead.
 
 ### No answer
 
@@ -83,6 +123,12 @@ Each square is one test question. The number is the position of the right passag
 
 The reader turns on **Research** for a question with several parts. Each step is an ordinary search and turns yellow when it finds something. New steps can appear: here a clause refers to another clause, so that clause is read too. A step that finds nothing stays in the answer as a gap.
 
+### History
+
+![A past question joined by a yellow band to a small copy of the page that answered it](images/history.png)
+
+A past question keeps its stroke to the page. If the document has a new version, the page says so and offers the comparison. If the reader has lost access, the page lies face down. Deleting a question removes its text everywhere, while the log keeps the time and the pages.
+
 ### People
 
 ![Yellow bands lead from a person through groups to the documents they can open](images/people.png)
@@ -94,6 +140,14 @@ The stroke that joins a claim to its source also explains access. It runs from t
 ![A document's pages joined by yellow bands to groups and to the people in them](images/documents.png)
 
 The same map, read from the other end: from the document, through groups, to people. The owner ticks a group and sees at once who gets in. An administrator sees the same bands, but the pages lie face down.
+
+![Two versions of a manual side by side, with changed passages joined by yellow](images/compare.png)
+
+Two versions lie side by side and the marker joins the passages that changed. Removed words are struck through and new words are underlined. Unchanged passages shrink to their heading.
+
+![A white panel asks whether to delete a document and lists the consequences](images/delete.png)
+
+Deleting is the owner's decision, and it cannot be undone. So the consequences come first, counted: who loses the document, what happens to old answers, and which test questions go back to review. Then the pages drop off the table.
 
 ![Text typed on the left becomes a page with cuts between passages](images/writing.png)
 
@@ -129,6 +183,8 @@ Each movement answers a question the reader has. If it answers none, it is not t
 
 | Movement | Question it answers | Duration |
 | --- | --- | --- |
+| The stroke follows the focused field | Where am I in this form? | 450 ms |
+| Face-down pages turn over after signing in | Am I in? | 700 ms |
 | Pages are dealt onto the table | What does the system know? | 600 ms, 45 ms apart |
 | A page turns face down | What can this reader not open? | 700 ms |
 | Ink spreads over passages | What did each search find? | 500 ms |
@@ -142,6 +198,9 @@ Each movement answers a question the reader has. If it answers none, it is not t
 | The day plays from left to right | In what order did it happen? | 1.4 s |
 | Pages light up search by search | Do organisations stay apart? | about 5 s, can be repeated |
 | Bands run from a person to documents | Why can this person open that? | 450 ms in two parts |
+| A past question is joined to its pages | What was that answer based on? | 450 ms |
+| Changed passages are joined across versions | What is different? | 450 ms |
+| A deleted document falls off the table | Is it gone? | About half a second |
 | A research step fills yellow | Which part is answered? | 550 ms |
 | Ranking lines draw from left to right | How did a passage move up or down? | 1 second |
 
@@ -189,6 +248,10 @@ Rules:
 
 | State | What the reader sees |
 | --- | --- |
+| Not signed in | Every page face down, and one field |
+| Wrong password | The reason at the field, which has the focus again |
+| Signed in, but not a member | One sentence, and a way to sign out |
+| Session ended | The sign-in page |
 | First visit | The full table, with questions to try |
 | Searching | Five steps with counts, and a way to skip |
 | Written answer | Claims, each with its source |
@@ -199,6 +262,9 @@ Rules:
 | Person changed | The same question is asked again with the new permissions |
 | Research gap | The step, with "Not answered by the documents you can read" |
 | Action not allowed | A disabled control and the reason in words |
+| Past question, page replaced | The old version's number, and "See what changed" |
+| Past question, no access any more | The page face down, with the reason |
+| Past question, document deleted | The title and page number only |
 | Failed file | What went wrong, and what the file needs |
 | Suspended account or organisation | One sentence, all pages face down |
 | No test questions yet | How to get the first ones |

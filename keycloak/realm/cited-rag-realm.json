@@ -1,0 +1,385 @@
+{
+  "realm": "cited-rag",
+  "enabled": true,
+  "displayName": "Cited RAG",
+  "organizationsEnabled": true,
+  "loginTheme": "cited-rag",
+  "emailTheme": "cited-rag",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 8,
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "eventsEnabled": true,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "adminEventsEnabled": true,
+  "smtpServer": {
+    "host": "mail",
+    "port": "1025",
+    "from": "no-reply@cited-rag.example",
+    "fromDisplayName": "Cited RAG"
+  },
+  "roles": {
+    "client": {
+      "cited-rag-web": [
+        {
+          "name": "owner",
+          "description": "Adds documents and decides which groups can open them"
+        },
+        {
+          "name": "auditor",
+          "description": "Reads the full log"
+        },
+        {
+          "name": "admin",
+          "description": "Manages people, groups and settings. Cannot read documents"
+        },
+        {
+          "name": "operator",
+          "description": "Manages organisations. Sees numbers only"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "cited-rag-web",
+      "name": "Cited RAG",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:5173",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "organization"
+      ],
+      "protocolMappers": [
+        {
+          "name": "roles in the ID token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "cited-rag-web",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "cited-rag-invite",
+      "name": "Cited RAG",
+      "description": "Carries a person from an accepted invitation to the app. An invitation link cannot carry a PKCE challenge, which cited-rag-web demands. Nobody holds this client's secret, so its codes cannot be redeemed; the app starts its own sign-in.",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "rootUrl": "http://localhost:5173",
+      "baseUrl": "http://localhost:5173/",
+      "redirectUris": [
+        "http://localhost:5173/"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ines@halden.example",
+      "email": "ines@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ines",
+      "lastName": "Dahl",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": []
+      }
+    },
+    {
+      "username": "tomas@halden.example",
+      "email": "tomas@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tomas",
+      "lastName": "Berg",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "owner"
+        ]
+      }
+    },
+    {
+      "username": "ruth@halden.example",
+      "email": "ruth@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ruth",
+      "lastName": "Amsel",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "owner"
+        ]
+      }
+    },
+    {
+      "username": "elin@halden.example",
+      "email": "elin@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Elin",
+      "lastName": "Vik",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "owner"
+        ]
+      }
+    },
+    {
+      "username": "jonas@halden.example",
+      "email": "jonas@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Jonas",
+      "lastName": "Lund",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "auditor"
+        ]
+      }
+    },
+    {
+      "username": "mira@halden.example",
+      "email": "mira@halden.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Mira",
+      "lastName": "Holt",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "per@halden.example",
+      "email": "per@halden.example",
+      "emailVerified": true,
+      "enabled": false,
+      "firstName": "Per",
+      "lastName": "Nygaard",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": []
+      }
+    },
+    {
+      "username": "anja@brygga.example",
+      "email": "anja@brygga.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Anja",
+      "lastName": "Moen",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "owner",
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "leo@brygga.example",
+      "email": "leo@brygga.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Leo",
+      "lastName": "Strand",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": []
+      }
+    },
+    {
+      "username": "sami@cited-rag.example",
+      "email": "sami@cited-rag.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sami",
+      "lastName": "Rask",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "harbour-demo-26",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "cited-rag-web": [
+          "operator"
+        ]
+      }
+    }
+  ],
+  "organizations": [
+    {
+      "name": "Halden Ferries",
+      "alias": "halden",
+      "enabled": true,
+      "redirectUrl": "http://localhost:5173/",
+      "domains": [
+        {
+          "name": "halden.example",
+          "verified": true
+        }
+      ],
+      "members": [
+        {
+          "username": "ines@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "tomas@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "ruth@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "elin@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "jonas@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "mira@halden.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "per@halden.example",
+          "membershipType": "UNMANAGED"
+        }
+      ]
+    },
+    {
+      "name": "Brygga Boatyard",
+      "alias": "brygga",
+      "enabled": true,
+      "redirectUrl": "http://localhost:5173/",
+      "domains": [
+        {
+          "name": "brygga.example",
+          "verified": true
+        }
+      ],
+      "members": [
+        {
+          "username": "anja@brygga.example",
+          "membershipType": "UNMANAGED"
+        },
+        {
+          "username": "leo@brygga.example",
+          "membershipType": "UNMANAGED"
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ flowchart TB
   oper(["<b>Platform operator</b><br/>organisations and limits"])
   dev(["<b>Engineer</b><br/>changes code and prompts"])
   sys["<b>Cited RAG</b><br/>answers from documents,<br/>with a source for every claim"]
-  idp["<b>Identity provider</b><br/>sign-in and groups"]
+  idp["<b>Keycloak</b><br/>sign-in, passwords,<br/>organisation membership"]
   llm["<b>Claude API</b><br/>writes the answer"]
   ci["<b>GitHub Actions</b><br/>runs the quality gate"]
 
@@ -50,6 +50,7 @@ flowchart LR
   end
   llm["<b>Claude API</b>"]
   otel["<b>Telemetry</b><br/>OpenTelemetry collector"]
+  kc["<b>Keycloak</b><br/>sign-in pages, tokens,<br/>invitations"]
 
   web -- "HTTPS, JSON" --> api
   api -- "server-sent events" --> web
@@ -58,13 +59,15 @@ flowchart LR
   api --> files
   api -- HTTPS --> llm
   api -.-> otel
+  web -- "sign-in, OpenID Connect" --> kc
+  api -- "public keys, invitations" --> kc
 
   classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef store fill:#fff,stroke:#64182a,color:#1d1316
   classDef ext fill:#fff,stroke:#64182a,color:#1d1316,stroke-dasharray:5 4
   class web,api,models core
   class pg,files store
-  class llm,otel ext
+  class llm,otel,kc ext
 ```
 
 ## Modules inside the API
@@ -75,7 +78,7 @@ One application, split into modules with checked boundaries (Spring Modulith). A
 flowchart TB
   http["<b>web</b><br/>REST, event stream, errors"]
   research["<b>research</b><br/>plan, steps,<br/>step limit"]
-  answer["<b>answer</b><br/>evidence gate, prompt,<br/>citation check"]
+  answer["<b>answer</b><br/>follow-ups, evidence gate,<br/>prompt, citation check"]
   retrieval["<b>retrieval</b><br/>meaning, words,<br/>merge, re-rank"]
   ingest["<b>ingestion</b><br/>parse, split, embed"]
   access["<b>access</b><br/>organisations, people,<br/>roles, groups, session"]
@@ -116,6 +119,59 @@ flowchart TB
 | `evaluation` | `run(set, settings)`, `gate(result)` | Metrics, reports, the review queue |
 | `web` | HTTP | Nothing depends on it |
 
+## Signing in
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor R as Person
+  participant W as Web app
+  participant K as Keycloak
+  participant A as API
+  participant D as PostgreSQL
+  R->>W: Open the app
+  W->>W: Make a secret, keep it, hash it
+  W->>K: Redirect with the hash (PKCE)
+  K-->>R: Our theme: e-mail, then password
+  R->>K: Sign in
+  K-->>W: Redirect with a one-time code
+  W->>K: Code and the secret
+  K-->>W: Tokens, kept in memory
+  W->>A: Any request, with the access token
+  A->>A: Check signature, issuer, audience, expiry
+  A->>D: Find the person by Keycloak's identifier
+  alt active, and the organisation matches
+    A->>D: Roles and groups from our own tables
+    A-->>W: The answer to the request
+  else unknown, suspended or mismatched
+    A-->>W: 401 or 403, with the reason
+  end
+```
+
+**The token introduces a person. The application's own record decides what they may do.** So a changed role or group applies to the next request, without waiting for a token to expire. See [ADR 9](adr/0009-keycloak-for-sign-in.md).
+
+Steps 1 to 8 work today with `docker compose up`. Steps 9 to 14 need the API, which is phase 1. Until then the prototype does the matching in the browser, so signing in is real but nothing behind it is protected.
+
+### From invitation to first question
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Administrator
+  participant A as API
+  participant K as Keycloak
+  actor N as New person
+  M->>A: Name, e-mail and groups
+  A->>A: mayDo? Then save as invited, with a log entry
+  A->>K: Invite to the organisation
+  K-->>N: E-mail with a link that expires
+  N->>K: Open it, choose a password
+  K->>K: Address must match the invitation, then add to the organisation
+  K-->>N: On to the app, which signs in
+  N->>A: First request
+  A->>A: Match the e-mail once, store the identifier, set to active
+```
+
 ## One question, end to end
 
 ```mermaid
@@ -131,6 +187,11 @@ sequenceDiagram
   R->>W: Ask a question
   W->>A: POST /api/questions
   A->>A: Verify token, resolve reader
+  opt it follows an earlier question
+    A->>C: Both questions, no answers and no passages
+    C-->>A: One question that stands alone
+    A-->>W: event: rewritten
+  end
   A->>M: Embed the question
   M-->>A: Vector
   A->>D: Begin, set reader for this transaction
@@ -213,6 +274,7 @@ sequenceDiagram
 | Embeddings | `multilingual-e5-small`, ONNX, 384 dimensions | Runs locally, so documents are not sent out to be indexed. Leaves room for documents in other languages |
 | Re-ranker | Decided by test in phase 3 | See [ADR 4](adr/0004-reranker-by-measurement.md) |
 | Answers | Claude, with citations turned on | The API returns [valid pointers to the given documents](https://platform.claude.com/docs/en/build-with-claude/citations). See [ADR 3](adr/0003-api-citations.md) |
+| Sign-in | Keycloak 26.8, one realm with organisations | Passwords, resets, invitations and later single sign-on, without writing them. See [ADR 9](adr/0009-keycloak-for-sign-in.md) |
 | Frontend | React, TypeScript, Vite | Already in use in the prototype |
 | Contract | OpenAPI 3.1 | [Draft](api/openapi.yaml), used to generate the web client's types |
 | Tests | JUnit, Testcontainers, Vitest, Playwright | Permission rules need a real PostgreSQL, not a mock |
@@ -228,10 +290,12 @@ flowchart LR
   subgraph local["Laptop: docker compose up"]
     l1[Web] --> l2[API] --> l3[(PostgreSQL)]
     l2 --> l4[(MinIO)]
+    l1 --> l5[Keycloak] --> l6["Mail catcher"]
   end
   subgraph demo[Public demo]
     d1["Static web app"] --> d2["API<br/>one container"] --> d3[("Managed<br/>PostgreSQL")]
     d2 --> d4[(Object store)]
+    d1 --> d6["Keycloak<br/>own database"]
     d2 --> d5["Claude API<br/>with a daily spending cap"]
   end
   main([main branch]) -- "gate passes" --> image[Signed image] --> demo
@@ -252,4 +316,6 @@ The public demo holds only the invented documents, limits questions per visitor 
 | Model cites nothing | Treated as a refusal, never shown as an answer |
 | Local re-ranker fails | Continue with the merged order and record it in the trace |
 | Database down | Error with a retry. No cached answers, because a cache could outlive a permission |
+| Keycloak down | People already signed in continue until their token expires, at most five minutes. Nobody new gets in |
+| Rewriting a follow-up fails | Search for the reader's own words, and show that |
 | Reader closes the page | The stream is cancelled and so is the model call |

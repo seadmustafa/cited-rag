@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { docById, passageById } from '../engine';
+import { nextFor } from '../engine/followUp';
 import { flyFrom, still } from '../motion';
 import type { Search } from '../useSearch';
 import { AskBar } from './AskBar';
@@ -11,6 +12,11 @@ interface Props {
   /** Where each kept page lay on the table, so it can fly from there. */
   origins: Map<string, DOMRect>;
   onAsk: (q: string) => void;
+  /** The other questions of this conversation, oldest first. */
+  turns: Search[];
+  onTurn: (turn: Search) => void;
+  /** Asks the person's own words, without the earlier question. */
+  onAlone: () => void;
   onWrong: () => void;
   research: boolean;
   onMode: (research: boolean) => void;
@@ -75,7 +81,7 @@ function useStroke(active: string, claimAt: number) {
   return { root, band };
 }
 
-export function Reading({ search, origins, onAsk, onWrong, research, onMode }: Props) {
+export function Reading({ search, origins, onAsk, turns, onTurn, onAlone, onWrong, research, onMode }: Props) {
   const claims = search.answer?.claims ?? [];
   const nearest = search.refusal?.nearest ?? [];
   const [at, setAt] = useState(0);
@@ -84,6 +90,7 @@ export function Reading({ search, origins, onAsk, onWrong, research, onMode }: P
   const [sent, setSent] = useState(false);
   const active = claims[at]?.passageId ?? nearest[at] ?? '';
   const refused = !!search.refusal;
+  const next = refused ? [] : nextFor([...turns.map((t) => t.question), search.question]).filter((q) => !turns.some((t) => t.asked === q));
   const source = passageById.get(active);
   const sheet = useRef<HTMLDivElement>(null);
   const first = useRef(true);
@@ -124,7 +131,13 @@ export function Reading({ search, origins, onAsk, onWrong, research, onMode }: P
     <div className={`reading${refused ? ' is-refused' : ''}`} ref={root}>
       <section className="answer" aria-label="Answer">
         <div className="answer-scroll">
-          <h1>{search.question}</h1>
+          {turns.length > 1 && (
+            <ol className="turns" aria-label="This conversation">{turns.map((t) => (
+              <li key={t.id}><button aria-current={t.id === search.id ? 'true' : undefined} onClick={() => onTurn(t)}>{t.asked}</button></li>
+            ))}</ol>
+          )}
+          <h1>{search.asked}</h1>
+          {search.asked !== search.question && <p className="means">Searched for “{search.question}” <button onClick={onAlone}>Search for my words only</button></p>}
           {refused ? (
             <>
               <p className="no-answer">The documents you can read do not answer this.</p>
@@ -160,7 +173,8 @@ export function Reading({ search, origins, onAsk, onWrong, research, onMode }: P
           </div>
           {showRanks && <RankPaths trace={search.trace} kept={claims.map((c) => c.passageId)} />}
         </div>
-        <AskBar compact label="Ask another question" onAsk={onAsk} research={research} onMode={onMode} />
+        {next.length > 0 && <div className="next" role="group" aria-label="Ask next">{next.map((q) => <button key={q} onClick={() => onAsk(q)}>{q}</button>)}</div>}
+        <AskBar compact label="Ask a follow-up" onAsk={onAsk} research={research} onMode={onMode} />
       </section>
 
       <svg className="band" aria-hidden="true"><path key={`${active}-${at}`} ref={band} /></svg>

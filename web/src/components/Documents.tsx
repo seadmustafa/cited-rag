@@ -1,10 +1,11 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { personOf, why } from '../access';
+import { personOf, questionsOf, why } from '../access';
 import { docs } from '../data/corpus';
-import { docById, isSuspicious, passages } from '../engine';
+import { docById, isSuspicious, oldVersions, passages, removeFromIndex } from '../engine';
 import type { Block } from '../engine/types';
 import { parse, publish } from '../ingest';
-import { flyFrom } from '../motion';
+import { flyFrom, still } from '../motion';
+import { Compare } from './Compare';
 import { blockedBy, Toggle, type ManageProps } from './Manage';
 import { Stack } from './Stack';
 import { useBands } from './useBands';
@@ -28,9 +29,10 @@ export function Documents(props: ManageProps) {
   const failed = state.failed.filter((f) => f.org === me.org && (admin || f.ownerId === me.id));
   const [picked, setPicked] = useState(list[0]?.id ?? 'new');
   const [writing, setWriting] = useState(!list.length && owner);
+  const [comparing, setComparing] = useState(false);
   const [note, setNote] = useState('');
   const from = useRef<DOMRect | null>(null);
-  const show = (id: string) => { setPicked(id); setWriting(false); setNote(''); };
+  const show = (id: string) => { setPicked(id); setWriting(false); setComparing(false); setNote(''); };
   const bad = failed.find((f) => f.id === picked);
   const doc = docById.get(picked);
 
@@ -55,21 +57,22 @@ export function Documents(props: ManageProps) {
 
       {writing && owner ? (
         <Writer key={picked} {...props} replacing={docById.has(picked) ? picked : ''} onCancel={() => show(docById.has(picked) ? picked : list[0]?.id ?? 'new')}
-          onDone={(id, text, rect) => { from.current = rect; setPicked(id); setWriting(false); setNote(text); }} />
+          onDone={(id, text, rect) => { from.current = rect; setPicked(id); setComparing(false); setWriting(false); setNote(text); }} />
       ) : bad ? (
         <section className="access" aria-label={bad.name}>
           <h2>{bad.name} could not be read</h2>
           <div className="unread"><i className="scan" aria-hidden="true" /><div><p>{bad.reason}</p><p>Added by {personOf(state, bad.ownerId).name}. Nobody can find it in a search until it is replaced with a file that has text.</p>
             {bad.ownerId === me.id && <button className="plain" onClick={() => { props.act({ do: 'dropFailed', id: bad.id }); show(list[0]?.id ?? 'new'); }}>Remove the file</button>}</div></div>
         </section>
-      ) : doc ? <Readers key={picked} {...props} docId={picked} note={note} from={from} onReplace={() => setWriting(true)} />
+      ) : doc && comparing ? <Compare docId={picked} onClose={() => setComparing(false)} />
+        : doc ? <Readers key={picked} {...props} docId={picked} note={note} from={from} onReplace={() => setWriting(true)} onCompare={() => setComparing(true)} onGone={() => setPicked(docs.find((d) => d.org === me.org && d.id !== picked && (admin || state.owners[d.id] === me.id))?.id ?? 'new')} />
         : <section className="access"><h2>No documents yet</h2><p>A document owner adds the first one.</p></section>}
     </main>
   );
 }
 
 /** Who can open a document, and through which group. */
-function Readers(props: ManageProps & { docId: string; note: string; from: React.RefObject<DOMRect | null>; onReplace: () => void }) {
+function Readers(props: ManageProps & { docId: string; note: string; from: React.RefObject<DOMRect | null>; onReplace: () => void; onCompare: () => void; onGone: () => void }) {
   const { state, actorId, act, docId, note, from } = props;
   const doc = docById.get(docId)!;
   const ownerId = state.owners[docId];
@@ -86,6 +89,8 @@ function Readers(props: ManageProps & { docId: string; note: string; from: React
     ['doc', 'g-owner'],
     ...people.flatMap((p) => reasons.get(p.id)!.map((r) => [`g-${r}`, `p-${p.id}`] as [string, string])),
   ]);
+  const [leaving, setLeaving] = useState(false);
+  const readsIt = why(state, actorId, docId).length > 0;
   const lies = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (from.current && lies.current) flyFrom(lies.current, from.current);
@@ -98,11 +103,16 @@ function Readers(props: ManageProps & { docId: string; note: string; from: React
         <h2>{count(open, 'person', 'people')} of {people.length} can open {doc.short}</h2>
         <p>{note || (mine ? 'You decide which groups can open it. A change applies to the next question.' : `Only the owner, ${personOf(state, ownerId).name}, decides who can open it.${why(state, actorId, docId).length ? '' : ' You see the title, not the pages.'}`)}</p>
         <p>{count(own.length - flagged, 'passage')} can be cited.{flagged > 0 && <> <mark>{count(flagged, 'passage reads', 'passages read')} like an instruction to an AI</mark> and can never be evidence.</>}</p>
-        {mine && <button className="plain" onClick={props.onReplace}>Add a new version</button>}
+        <div className="row">
+          {mine && <button className="plain" onClick={props.onReplace}>Add a new version</button>}
+          {readsIt && oldVersions.has(docId) && <button className="plain" onClick={props.onCompare}>Compare with version {doc.version - 1}</button>}
+          {mine && !leaving && <button className="plain" onClick={() => setLeaving(true)}>Delete</button>}
+        </div>
       </header>
+      {leaving && <Farewell {...props} open={open} onKeep={() => setLeaving(false)} />}
       <div className="map" ref={box}>
         <svg aria-hidden="true">{paths.map((x) => <path key={x.key} d={x.d} className={x.key.startsWith('doc') ? '' : 'is-second'} />)}</svg>
-        <div className="map-doc" data-band="doc"><div ref={lies}><Stack docId={docId} shut={!why(state, actorId, docId).length} /></div></div>
+        <div className="map-doc" data-band="doc"><div ref={lies} className={leaving ? 'is-leaving' : ''}><Stack docId={docId} shut={!why(state, actorId, docId).length} /></div></div>
         <div className="map-groups">
           {groups.map((g) => {
             const on = !!state.grants[docId]?.includes(g.id);
@@ -115,6 +125,37 @@ function Readers(props: ManageProps & { docId: string; note: string; from: React
         ))}</ul>
       </div>
     </section>
+  );
+}
+
+/** Says what a deletion takes with it, before it happens. */
+function Farewell({ state, actorId, act, docId, open, onKeep, onGone }: ManageProps & { docId: string; open: number; onKeep: () => void; onGone: () => void }) {
+  const doc = docById.get(docId)!;
+  const [falling, setFalling] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const ids = new Set(passages.filter((p) => p.docId === docId).map((p) => p.id));
+  const tests = questionsOf(state, doc.org).filter((q) => q.expected && ids.has(q.expected)).length;
+  const versions = (oldVersions.get(docId)?.length ?? 0) + 1;
+  useLayoutEffect(() => panel.current?.querySelector('button')?.focus(), []);
+  const go = () => {
+    setFalling(true);
+    setTimeout(() => {
+      const { title } = doc;
+      onGone();
+      removeFromIndex(docId);
+      act({ do: 'deleteDoc', docId, title });
+    }, still() ? 0 : 620);
+  };
+  return (
+    <div className={`farewell${falling ? ' is-falling' : ''}`} ref={panel} role="group" aria-label={`Delete ${doc.title}`}>
+      <h3>Delete {doc.short} for good?</h3>
+      <ul>
+        <li>{count(open, 'person', 'people')} can no longer find it, from the next question on.</li>
+        <li>{versions === 1 ? 'Its text is' : `All ${versions} versions are`} removed. Old questions keep only the title and page number.</li>
+        {tests > 0 && <li>{count(tests, 'test question')} {tests === 1 ? 'goes' : 'go'} back to review.</li>}
+      </ul>
+      <div className="row"><button className="plain" onClick={onKeep} disabled={falling}>Keep it</button><button className="run" onClick={go} disabled={falling || !!blockedBy({ state, actorId, act })({ do: 'deleteDoc', docId, title: doc.title })}>Delete it</button></div>
+    </div>
   );
 }
 

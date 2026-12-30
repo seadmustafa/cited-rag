@@ -6,20 +6,26 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 | Method and path | Purpose | Role |
 | --- | --- | --- |
-| `POST /api/questions` | Ask, with `mode` set to `quick` or `research`. Responds with an event stream | Reader |
-| `GET /api/questions` | The reader's own history | Reader |
+| `GET /api/me` | Who is signed in, with roles, groups and organisation | Anyone signed in |
+| `POST /api/questions` | Ask, or follow up with `follows`, with `mode` set to `quick` or `research`. Responds with an event stream | Reader |
+| `GET /api/questions` | The reader's own history, with the pages each answer used | Reader |
 | `DELETE /api/questions/{id}` | Forget a question | Its reader |
 | `POST /api/questions/{id}/feedback` | Mark an answer as wrong | Its reader |
 | `GET /api/documents` | Documents the reader may open | Reader |
 | `GET /api/documents/{id}/pages/{number}` | Page size and passages with positions | Reader with access |
+| `GET /api/documents/{id}/versions` | Its versions | Reader with access |
+| `GET /api/documents/{id}/changes` | Two versions compared, passage by passage | Reader with access |
 | `GET /api/documents/{id}/file` | Original file | Reader with access |
 | `POST /api/documents` | Upload a document or a version. Returns a job | Owner |
 | `GET /api/jobs/{id}` | Ingestion progress, with the reason for a failure | Owner |
 | `PUT /api/documents/{id}/grants` | Replace the list of groups with access | Its owner |
+| `GET /api/documents/{id}/impact` | What deleting it would affect, in numbers | Its owner |
+| `DELETE /api/documents/{id}` | Delete it with all its versions | Its owner |
 | `GET /api/review` | Refused, wrong and outdated questions | Owner |
 | `POST /api/review/{id}/settle` | Turn one into a test question | Owner |
 | `GET /api/admin/people` | People with roles, groups and status | Administrator |
 | `POST /api/admin/invitations` | Invite a person | Administrator |
+| `POST /api/admin/people/{id}/invitation` | Send the invitation again | Administrator |
 | `PATCH /api/admin/people/{id}` | Change roles, groups or status | Administrator |
 | `GET /api/admin/people/{id}/access` | Document titles with the reason for each. No text | Administrator |
 | `GET /api/admin/documents` | Titles, owners and status. No text | Administrator |
@@ -32,7 +38,9 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 | `POST /api/platform/organisations` | Create one with its first administrator | Operator |
 | `PATCH /api/platform/organisations/{id}` | Change its limit, suspend or restore it | Operator |
 
-No path contains an organisation, except for the operator. It always comes from the token, so there is nothing to tamper with.
+No path contains an organisation, except for the operator. It always comes from the signed-in person, so there is nothing to tamper with.
+
+There is no endpoint for signing in. Keycloak does that, and the API only accepts its access tokens. The API checks the signature, issuer, audience and expiry, then reads roles and groups from its own tables. See [Signing in](03-architecture.md#signing-in).
 
 A document the reader may not open gives `404`, the same as one that does not exist. A `403` would confirm that it is there. `403` is used only for actions, never for documents.
 
@@ -44,6 +52,8 @@ A document the reader may not open gives `404`, the same as one that does not ex
 stateDiagram-v2
   direction LR
   [*] --> scope
+  scope --> rewritten: follow-up
+  rewritten --> meaning
   scope --> meaning
   meaning --> words
   words --> merged
@@ -68,6 +78,9 @@ stateDiagram-v2
 event: scope
 data: {"runId":"0199…","readablePages":14}
 
+event: rewritten
+data: {"question":"How soon is a refund paid?"}
+
 event: meaning
 data: {"hits":[{"passageId":"…","rank":1,"score":0.83}]}
 
@@ -84,6 +97,8 @@ event: done
 data: {"outcome":"answered","tookMs":2140}
 ```
 
+The `rewritten` event appears only for a follow-up. To search for the reader's own words, send the question again without `follows`.
+
 The `steps` event appears only in research. It carries the whole list each time, so a client never has to merge changes.
 
 Rules for the client:
@@ -94,12 +109,13 @@ Rules for the client:
 
 ### Changes from the prototype
 
-The prototype defines its events in [`web/src/engine/types.ts`](../web/src/engine/types.ts). Three things change when the real API arrives:
+The prototype defines its events in [`web/src/engine/types.ts`](../web/src/engine/types.ts). Four things change when the real API arrives:
 
 | Prototype | API |
 | --- | --- |
 | One `answer` event with all claims | One `claim` event for each claim, as it is ready |
 | `passageId`, one source for a claim | `passageIds`, one or more |
+| The follow-up is rewritten in the browser | The server does it and sends `rewritten` |
 | Research shows one summary event for each step | The full set of search events for each step |
 
 The interface talks to a `RagClient`. Phase 6 adds an HTTP version of it next to the local one, so the demo keeps working without a server.
@@ -111,7 +127,7 @@ Errors use the standard problem format (RFC 9457).
 | Status | When |
 | --- | --- |
 | `400` | Question empty or over 300 characters |
-| `401` | No valid token |
+| `401` | No valid token. The client starts a new sign-in |
 | `402` | The organisation has reached its limit and quoting is turned off |
 | `403` | A role is missing, or a rule forbids it, such as changing your own access. The reason is in `detail` |
 | `404` | Not there, or not yours to see |

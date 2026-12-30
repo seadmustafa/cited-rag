@@ -25,6 +25,7 @@ erDiagram
   PAGE ||--|{ PASSAGE : has
   PASSAGE ||--|{ PASSAGE_BOX : "is drawn at"
   APP_USER ||--o{ QUESTION_RUN : asks
+  QUESTION_RUN |o--o{ QUESTION_RUN : "is followed by"
   QUESTION_RUN ||--o{ RUN_HIT : ranked
   QUESTION_RUN ||--o{ CLAIM : answered
   PASSAGE ||--o{ RUN_HIT : "appears in"
@@ -39,7 +40,8 @@ erDiagram
   APP_USER {
     uuid id PK
     uuid org_id FK "empty for the operator"
-    text subject "from the identity provider"
+    text subject UK "from Keycloak, empty until the first sign-in"
+    text email "matched once, when an invitation is accepted"
     text status "invited, active, suspended"
   }
   USER_ROLE {
@@ -121,7 +123,9 @@ erDiagram
   QUESTION_RUN {
     uuid id PK
     uuid user_id FK
+    uuid follows_id FK "an earlier question of the same reader"
     text question
+    text searched_as "set when a follow-up was rewritten"
     text outcome "answered, quoted, refused, failed"
     text config_hash
   }
@@ -136,17 +140,19 @@ erDiagram
     uuid run_id FK
     int position
     text body
-    uuid passage_id FK
+    uuid passage_id FK "empty when the document is deleted"
+    text source "title, page and version"
   }
 ```
 
 The diagram leaves out `org_id` where it can be reached through a parent. In the database every table below has it, so each policy is a plain comparison.
 
-Four choices to notice:
+Five choices to notice:
 
 - **`PASSAGE_BOX`** stores where a passage sits on its page. The yellow stroke needs a place to land, so position is saved during ingestion, not guessed later.
 - **`DOCUMENT_VERSION`** means a new upload never breaks an old citation. Search uses the current version. Old claims keep pointing to the version they came from.
 - **`TEST_QUESTION`** points at a passage of one version. When that version is replaced, the question returns to review instead of silently passing or failing.
+- **`subject`** joins a person to their Keycloak account. The e-mail is used once, to match an accepted invitation, because an e-mail can later change hands. Roles and groups are never copied from a token after that.
 - **`config_hash`** ties each answer to the exact prompt, models and settings that produced it.
 
 ## Core tables
@@ -254,4 +260,14 @@ The log has its own role with permission to insert and nothing else. No role use
 | Token counts | 13 months | Limits, and comparison with last year |
 | Evaluation results | Always | They show quality over time |
 
-Deleting a document removes its passages, and claims that used it show "source removed" instead of the text.
+Passwords and sessions are not here. They stay in Keycloak's own database.
+
+### Deleting a document
+
+One transaction removes the document, its versions, pages, passages and grants, and writes the log entry. In the same transaction:
+
+- claims that used it lose their text and keep the title, page and version, so an old question still shows that it had a source;
+- test questions that expected one of its passages return to review;
+- the original files are marked for removal, and a job deletes them. If it fails, it tries again.
+
+Backups still hold the document until they expire. The interface does not promise more than that.

@@ -8,6 +8,7 @@ servers:
 security:
   - oidc: []
 tags:
+  - name: Session
   - name: Questions
   - name: Documents
   - name: Review
@@ -15,6 +16,19 @@ tags:
   - name: Audit
   - name: Platform
 paths:
+  /api/me:
+    get:
+      tags: [Session]
+      operationId: getMe
+      summary: Who is signed in. The first call also accepts a pending invitation
+      responses:
+        '200':
+          description: The signed-in person
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /api/questions:
     post:
       tags: [Questions]
@@ -115,6 +129,64 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Page' }
         '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Documents]
+      operationId: listVersions
+      summary: Versions of a document, newest first
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Version' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/changes:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: from, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: to, in: query, description: Defaults to the current version, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Documents]
+      operationId: compareVersions
+      summary: Two versions compared, passage by passage
+      responses:
+        '200':
+          description: Passages in reading order
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PassageChange' } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}/impact:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Documents]
+      operationId: previewDeletion
+      summary: What deleting the document would affect
+      responses:
+        '200':
+          description: Numbers only
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Impact' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/documents/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      tags: [Documents]
+      operationId: deleteDocument
+      summary: Delete a document with all its versions. Cannot be undone
+      responses:
+        '204': { description: Deleted. Applies from the next query }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /api/documents/{id}/file:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -258,6 +330,18 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/admin/people/{id}/invitation:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Administration]
+      operationId: resendInvitation
+      summary: Send the invitation again. The earlier link stops working
+      responses:
+        '204': { description: Sent }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /api/admin/people/{id}/access:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -421,7 +505,8 @@ components:
   securitySchemes:
     oidc:
       type: openIdConnect
-      openIdConnectUrl: http://localhost:8081/.well-known/openid-configuration
+      openIdConnectUrl: http://localhost:8081/realms/cited-rag/.well-known/openid-configuration
+      description: Keycloak. The API accepts its access tokens and reads roles and groups from its own tables
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   responses:
@@ -444,6 +529,7 @@ components:
       properties:
         question: { type: string, minLength: 1, maxLength: 300 }
         mode: { enum: [quick, research], default: quick }
+        follows: { type: string, format: uuid, description: 'An earlier question of the same reader. Left out, the words are searched as they are' }
     Hit:
       type: object
       required: [passageId, rank, score]
@@ -454,6 +540,7 @@ components:
     Event:
       oneOf:
         - $ref: '#/components/schemas/ScopeEvent'
+        - $ref: '#/components/schemas/RewrittenEvent'
         - $ref: '#/components/schemas/HitsEvent'
         - $ref: '#/components/schemas/RerankedEvent'
         - $ref: '#/components/schemas/StepsEvent'
@@ -468,6 +555,12 @@ components:
         type: { const: scope }
         runId: { type: string, format: uuid }
         readablePages: { type: integer, description: Pages this reader can open. Withheld pages are never counted }
+    RewrittenEvent:
+      type: object
+      required: [type, question]
+      properties:
+        type: { const: rewritten }
+        question: { type: string, description: What is searched for instead of the follow-up }
     HitsEvent:
       type: object
       required: [type, hits]
@@ -525,12 +618,23 @@ components:
         because: { type: string, description: Why an earlier finding added this step }
         state: { enum: [waiting, searching, found, nothing] }
     Role: { enum: [owner, auditor, admin] }
-    Person:
+    Me:
       type: object
-      required: [id, name, roles, groupIds, status]
+      required: [id, name, email, roles, groupIds]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        email: { type: string, format: email }
+        organisation: { type: string, description: Left out for the platform operator }
+        roles: { type: array, items: { enum: [owner, auditor, admin, operator] } }
+        groupIds: { type: array, items: { type: string, format: uuid } }
+    Person:
+      type: object
+      required: [id, name, email, roles, groupIds, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
         roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
         groupIds: { type: array, items: { type: string, format: uuid } }
         status: { enum: [invited, active, suspended] }
@@ -628,12 +732,52 @@ components:
         monthlyLimit: { type: number, description: US dollars }
     QuestionRun:
       type: object
-      required: [id, question, askedAt, outcome]
+      required: [id, question, askedAt, outcome, pages]
       properties:
         id: { type: string, format: uuid }
         question: { type: string }
+        searchedAs: { type: string, description: Set when a follow-up was rewritten }
+        follows: { type: string, format: uuid }
+        pages: { type: array, items: { $ref: '#/components/schemas/CitedPage' } }
         askedAt: { type: string, format: date-time }
         outcome: { enum: [answered, quoted, refused, failed] }
+    CitedPage:
+      type: object
+      required: [title, page, version, state]
+      properties:
+        documentId: { type: string, format: uuid, description: Left out when it is deleted }
+        title: { type: string }
+        page: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 1 }
+        state: { enum: [current, replaced, closed, deleted], description: Checked against the reader's access now }
+    Version:
+      type: object
+      required: [number, addedAt, pages]
+      properties:
+        number: { type: integer, minimum: 1 }
+        addedAt: { type: string, format: date-time }
+        pages: { type: integer }
+    PassageChange:
+      type: object
+      required: [kind, heading]
+      properties:
+        kind: { enum: [same, changed, added, removed] }
+        heading: { type: string }
+        before: { type: array, items: { $ref: '#/components/schemas/Words' } }
+        after: { type: array, items: { $ref: '#/components/schemas/Words' } }
+    Words:
+      type: object
+      required: [text, own]
+      properties:
+        text: { type: string }
+        own: { type: boolean, description: True when only this version has these words }
+    Impact:
+      type: object
+      required: [people, versions, testQuestions]
+      properties:
+        people: { type: integer, description: People who can open it now }
+        versions: { type: integer }
+        testQuestions: { type: integer, description: Tests that return to review }
     Document:
       type: object
       required: [id, title, version, pages]

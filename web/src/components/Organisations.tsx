@@ -64,11 +64,12 @@ export function Organisations({ state, act }: ManageProps) {
             <form className="form" onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              act({ do: 'createOrg', name: String(f.get('org')).trim(), admin: String(f.get('admin')).trim(), limit: 50 });
+              act({ do: 'createOrg', name: String(f.get('org')).trim(), admin: String(f.get('admin')).trim(), email: String(f.get('email')).trim(), limit: 50 });
               setAdding(false);
             }}>
               <label htmlFor="org">Name</label><input id="org" name="org" required pattern=".*\S.*" maxLength={60} />
               <label htmlFor="admin">First administrator</label><input id="admin" name="admin" required pattern=".*\S.*" maxLength={60} />
+              <label htmlFor="email">Their e-mail</label><input id="email" name="email" type="email" required maxLength={120} />
               <div className="row"><button className="run">Create</button><button type="button" className="plain" onClick={() => setAdding(false)}>Cancel</button></div>
             </form>
           ) : <><p>A new organisation starts empty, with one invited administrator and its own search index.</p><button className="run" onClick={() => setAdding(true)}>Add an organisation</button></>}

@@ -12,3 +12,5 @@ Each record says what was decided, what else was considered and what it costs.
 | [6](0006-bounded-research.md) | Research is a separate, bounded mode | Proposed |
 | [7](0007-organisations-in-one-database.md) | Organisations share a database, separated by row-level security | Proposed |
 | [8](0008-roles-are-not-groups.md) | Roles say what you can do, groups say what you can read | Proposed |
+| [9](0009-keycloak-for-sign-in.md) | Keycloak signs people in, the application decides what they may do | Accepted, server part in phase 1 |
+| [10](0010-follow-ups-see-questions-only.md) | A follow-up is rewritten from the reader's questions only | Proposed |

@@ -4,7 +4,12 @@ import type { Claim, RagClient, Ranked, Step, Trace } from './engine/types';
 export type Stage = 'idle' | 'scope' | 'steps' | 'meaning' | 'words' | 'merged' | 'reranked' | 'done';
 
 export interface Search {
+  /** What is searched for. Stands on its own, also for a follow-up. */
   question: string;
+  /** What the person typed. */
+  asked: string;
+  /** Tells two searches for the same words apart. */
+  id: number;
   personId: string;
   research: boolean;
   steps: Step[];
@@ -24,13 +29,14 @@ export function useSearch(client: RagClient, onDone: (search: Search) => void) {
   const finished = useRef(onDone);
   finished.current = onDone;
   const [search, setSearch] = useState<Search | null>(null);
+  const count = useRef(0);
   const running = useRef<AbortController | null>(null);
 
-  const ask = useCallback(async (question: string, personId: string, research: boolean, pace = still() ? 0 : 1) => {
+  const ask = useCallback(async (question: string, personId: string, research: boolean, { pace = still() ? 0 : 1, asked = question }: { pace?: number; asked?: string } = {}) => {
     running.current?.abort();
     const control = new AbortController();
     running.current = control;
-    let s: Search = { question, personId, research, steps: [], stage: 'idle', trace: empty, kept: [] };
+    let s: Search = { question, asked, id: ++count.current, personId, research, steps: [], stage: 'idle', trace: empty, kept: [] };
     setSearch(s);
     try {
       for await (const e of client.ask(question, personId, { signal: control.signal, pace, research })) {
@@ -54,5 +60,11 @@ export function useSearch(client: RagClient, onDone: (search: Search) => void) {
     setSearch(null);
   }, []);
 
-  return { search, ask, clear };
+  /** Back to an earlier answer of this conversation. */
+  const show = useCallback((earlier: Search) => {
+    running.current?.abort();
+    setSearch(earlier);
+  }, []);
+
+  return { search, ask, clear, show };
 }

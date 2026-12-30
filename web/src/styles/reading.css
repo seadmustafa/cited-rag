@@ -1,6 +1,6 @@
-.reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: clamp(48px, 7vw, 120px); height: 100%; overflow: hidden; }
+.reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-rows: minmax(0, 1fr); gap: clamp(48px, 7vw, 120px); height: 100%; overflow: hidden; }
 .answer { position: relative; z-index: 2; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; height: 100%; animation: slide .6s var(--settle); }
-.answer-scroll { flex: 1; overflow-y: auto; padding: clamp(24px, 5vh, 56px) 0 28px; }
+.answer-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: clamp(24px, 5vh, 56px) 0 28px; }
 .answer-scroll > * { margin-inline: clamp(18px, 3vw, 44px); }
 .answer h1 { margin-block: 0 26px; font-size: clamp(26px, 2.5vw, 38px); line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
 .answer-scroll > .claims { list-style: none; padding: 0; margin: 0; }

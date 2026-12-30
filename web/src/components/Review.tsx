@@ -7,7 +7,7 @@ import { useBands } from './useBands';
 const reason: Record<QueueItem['why'], string> = {
   refused: 'The answer was a refusal.',
   'rated wrong': 'The asker marked the answer as wrong.',
-  'source replaced': 'Its test pointed at a page that has a new version.',
+  'source replaced': 'Its test pointed at a page that was replaced or deleted.',
 };
 
 /** One question on the desk: draw the stroke to the passage that answers it. */

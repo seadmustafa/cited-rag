@@ -12,8 +12,8 @@ Cited RAG answers questions from a set of documents. Each claim in an answer is 
 
 | Role | Needs | Can | Cannot |
 | --- | --- | --- | --- |
-| **Reader** (Ines, deck officer) | A rule or a clause, fast, with proof | Ask, open sources, mark an answer as wrong | See that a restricted document exists |
-| **Document owner** (Tomas, fleet manager) | The right people reading the right version | Add documents and versions, choose groups, settle refused questions | Change documents owned by others |
+| **Reader** (Ines, deck officer) | A rule or a clause, fast, with proof | Ask, follow up, open sources, mark an answer as wrong, look back at own questions | See that a restricted document exists |
+| **Document owner** (Tomas, fleet manager) | The right people reading the right version | Add, replace, compare and delete documents, choose groups, settle refused questions | Change documents owned by others |
 | **Auditor** (Jonas, internal audit) | To show who saw what, and who allowed it | Read the full log | Change anything |
 | **Administrator** (Mira, IT) | People, limits and settings under control | Invite and suspend people, set roles and groups, change search settings | Read documents, or what people asked |
 | **Platform operator** (Sami) | Healthy, separate organisations | Create and suspend organisations, set spending limits | See names, documents or questions |
@@ -35,7 +35,7 @@ Priorities: **M** must have for the first release, **S** should have, **C** coul
 | R7 | Treat instructions found inside documents as text | M | 4, 8 |
 | R8 | Fail a pull request when quality drops below the gate | M | 3 |
 | R9 | Show how each passage moved through the ranking | S | 6 |
-| R10 | Keep a history of a reader's own questions | S | 6 |
+| R10 | Keep a history of a reader's own questions, tied to the pages that answered them, and let them delete any | M | 6 |
 | R11 | Replace a document while old citations still point to the old version | M | 2 |
 | R12 | Separate organisations completely, including search statistics | M | 1, 3 |
 | R13 | Roles for reader, owner, auditor, administrator and operator | M | 1, 7 |
@@ -46,7 +46,12 @@ Priorities: **M** must have for the first release, **S** should have, **C** coul
 | R18 | Turn refused and wrong answers into test questions | M | 7 |
 | R19 | Test new search settings before they can be saved | M | 7 |
 | R20 | Limit model spending for each organisation | M | 4, 7 |
-| R21 | Read scanned documents with OCR | C | after release |
+| R21 | Sign in through Keycloak, with password reset | M | 0, 1 |
+| R22 | Join by invitation, and arrive with the groups an administrator chose | M | 7 |
+| R23 | Understand a follow-up question, and show what was searched for | M | 4, 6 |
+| R24 | Delete a document, after showing who and what it affects | M | 2, 7 |
+| R25 | Compare two versions of a document, passage by passage | S | 6 |
+| R26 | Read scanned documents with OCR | C | after release |
 
 ## Quality targets
 
@@ -62,6 +67,10 @@ These are goals, not results. Nothing has been measured on the real system yet.
 | Q6 | Retrieval, without the model | under 400 ms at the 95th percentile | Load test, phase 8 |
 | Q7 | Research run, start to finish | under 20 seconds at the 95th percentile | Load test, phase 8 |
 | Q8 | Accessibility | WCAG 2.2 level AA | Automated checks, plus keyboard and screen-reader passes |
+
+## After version 1
+
+These are wanted, and left out on purpose: single sign-on with a company's own accounts, documents from Google Drive and SharePoint, e-mail notifications, OCR for scans, and more languages.
 
 ## Out of scope
 

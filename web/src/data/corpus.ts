@@ -28,7 +28,7 @@ export const docs: Doc[] = [
     ],
   },
   {
-    id: 'manual', title: 'MV Skarven Technical Manual', short: 'Technical manual', face: 'manual', org: 'halden', version: 1,
+    id: 'manual', title: 'MV Skarven Technical Manual', short: 'Technical manual', face: 'manual', org: 'halden', version: 2,
     pages: [
       [
         { heading: '4.1 Bow door', text: 'The bow door is held by four hydraulic locks. The bridge panel shows green only when all four locks report closed and the inner ramp is raised.', figure: 'bow-door' },
@@ -159,6 +159,32 @@ export const docs: Doc[] = [
     pages: [
       [
         { heading: 'Offer to Halden Ferries', text: 'Brygga offers to dock MV Skarven for 12 days in March 2026 at 1,300 euros per day, a discount that other customers must not see.' },
+      ],
+    ],
+  },
+];
+
+/** Versions that have been replaced. Kept so that an old citation can still be explained. */
+export const replaced: Doc[] = [
+  {
+    ...docs.find((d) => d.id === 'manual')!, version: 1,
+    pages: [
+      [
+        { heading: '4.1 Bow door', text: 'The bow door is held by four hydraulic locks. The bridge panel shows green only when all four locks report closed and the inner ramp is raised.' },
+        { heading: '4.2 Before departure', text: 'The vessel must not leave the berth until the bow door panel shows green.' },
+      ],
+      [
+        { heading: '4.3 Bow door alarm under way', text: 'If the bow door alarm sounds under way, reduce speed to eight knots and send one crew member to inspect the locks. Do not open the inner ramp.' },
+      ],
+      [
+        { heading: '6.1 Car deck sprinklers', text: 'Test the car deck sprinklers every 14 days, one zone at a time. Run each zone for two minutes and record the pressure in the fire log.' },
+        { heading: '6.2 Low pressure', text: 'If a zone reads below 5 bar, close the car deck to vehicles until the pump has been checked by the chief engineer.' },
+        { heading: '6.3 Hose reels', text: 'Unroll every hose reel once a year and look for cracks.' },
+      ],
+      [
+        { heading: '7.1 Main engines', text: 'Change the lubricating oil every 500 running hours. Take a sample at 250 hours and send it to the laboratory in Halden.' },
+        { heading: '7.2 Overheating', text: 'If the cooling water passes 92 degrees, bring the engine to idle for ten minutes. Never stop a hot engine at once.' },
+        { heading: '7.3 Fuel', text: 'The vessel carries 42 tonnes of marine gas oil, enough for nine days on the normal timetable.' },
       ],
     ],
   },

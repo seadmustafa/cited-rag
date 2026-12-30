@@ -16,7 +16,7 @@ export function SearchStatus({ search, org, readable, onSkip }: { search: Search
   if (search.research)
     return (
       <div className="status">
-        <h1>{search.question}</h1>
+        <h1>{search.asked}</h1>{search.asked !== search.question && <p className="means">Searching for “{search.question}”</p>}
         <ol className="steps" aria-live="polite">
           {search.steps.map((s) => (
             <li key={s.id} className={`is-${s.state}`}>
@@ -30,7 +30,7 @@ export function SearchStatus({ search, org, readable, onSkip }: { search: Search
     );
   return (
     <div className="status">
-      <h1>{search.question}</h1>
+      <h1>{search.asked}</h1>{search.asked !== search.question && <p className="means">Searching for “{search.question}”</p>}
       <ol aria-live="polite">
         {steps.map(([id, label, result]) => {
           const i = order.indexOf(id);
