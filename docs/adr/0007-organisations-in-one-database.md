@@ -1,6 +1,6 @@
 # ADR 7. Organisations share a database, separated by row-level security
 
-**Status:** proposed
+**Status:** accepted, built in phase 1
 
 ## Context
 

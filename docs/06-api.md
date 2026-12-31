@@ -2,6 +2,8 @@
 
 The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains the parts that need more than a schema.
 
+**Working since phase 1:** `/api/me`, `GET /api/documents`, `PUT /api/documents/{id}/grants`, `GET` and `PATCH` under `/api/admin/people`, `GET /api/admin/documents`, `/api/audit`, and `GET` and `PATCH` under `/api/platform/organisations`. The others arrive with their phases.
+
 ## Endpoints
 
 | Method and path | Purpose | Role |

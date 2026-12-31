@@ -1,6 +1,6 @@
 # ADR 8. Roles say what you can do, groups say what you can read
 
-**Status:** proposed
+**Status:** accepted, built in phase 1
 
 ## Context
 

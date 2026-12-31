@@ -1,0 +1,52 @@
+package io.github.seadmustafa.citedrag.audit;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Both methods need the transaction of the person they are about. For {@link #record} that also means
+ * the entry and the change it describes are saved together or not at all.
+ */
+@Component
+public class AuditLog {
+  public enum Kind {
+    QUESTION, ACCESS, DOCUMENT, SETTINGS, PLATFORM;
+
+    @JsonValue
+    public String code() { return name().toLowerCase(Locale.ROOT); }
+  }
+
+  /** {@code text} is null when this person may know that something happened, but not what. */
+  public record Entry(long id, Instant at, String actor, Kind kind, String text, String result, List<String> sources) {}
+
+  private final JdbcClient db;
+
+  AuditLog(JdbcClient db) { this.db = db; }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void record(Kind kind, String text) {
+    db.sql("select audit_record(?, ?, null, null)").params(kind.code(), text).query().singleRow();
+  }
+
+  /** The view decides which entries, and which parts of them, this person sees. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<Entry> visible(Instant before, Kind kind, int limit) {
+    return db.sql("""
+      select * from visible_log
+      where (:before::timestamptz is null or at < :before) and (:kind::text is null or kind = :kind)
+      order by at desc, id desc limit :limit
+      """).param("before", before == null ? null : OffsetDateTime.ofInstant(before, ZoneOffset.UTC), java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+      .param("kind", kind == null ? null : kind.code(), java.sql.Types.VARCHAR).param("limit", limit)
+      .query((r, _) -> new Entry(r.getLong("id"), r.getObject("at", OffsetDateTime.class).toInstant(), r.getString("actor"),
+        Kind.valueOf(r.getString("kind").toUpperCase(Locale.ROOT)), r.getString("text"), r.getString("result"), List.of((String[]) r.getArray("sources").getArray())))
+      .list();
+  }
+}

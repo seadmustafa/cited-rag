@@ -22,15 +22,15 @@ flowchart LR
   classDef done fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef next fill:#64182a,stroke:#64182a,color:#fff
   classDef later fill:#fff,stroke:#64182a,color:#1d1316
-  class P0 done
-  class P1 next
-  class P2,P3,P4,P5,P6,P7,P8,P9 later
+  class P0,P1 done
+  class P2 next
+  class P3,P4,P5,P6,P7,P8,P9 later
 ```
 
 | Phase | Outcome a visitor can see | Size | Requirements |
 | --- | --- | --- | --- |
 | 0. Design | A clickable prototype of every screen, sign-in through Keycloak, and this plan | **Ready for review** | R21 |
-| 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 25 | R5, R12, R13, R16, R21 |
+| 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 25, **ready for review** | R5, R12, R13, R16, R21 |
 | 2. Ingestion | Upload a PDF and see its passages on the page | 23 | R1, R11, R15, R24 |
 | 3. Retrieval | Real quality numbers, enforced by CI | 26 | R2, R5, R8, R12 |
 | 4. Answers | Ask by API and get cited claims or a refusal | 29 | R3, R6, R7, R20, R23 |
@@ -42,7 +42,7 @@ flowchart LR
 
 Size is in points: 1 is trivial, 2 small, 3 medium, 5 large, 8 should be split. The total is 215. Everything in the table is part of version 1. There are no dates here, because no work has been timed yet. After phase 1 the pace is known and dates can be added.
 
-**Part of phase 1 is already done.** Signing in needed Keycloak, so these pieces came early: the identity provider with its demo people (half of 1.2), the browser side of sign-in (part of 1.5) and the screens around it (most of 6.4). The points above count only what is left. Nothing on the server exists yet.
+**Part of phase 1 is already done.** Signing in needed Keycloak, so these pieces came early: the identity provider with its demo people (half of 1.2), the browser side of sign-in (part of 1.5) and the screens around it (most of 6.4). The points above count only what was left when phase 1 began.
 
 **Organisations and roles are in phase 1, not added later.** Both touch every table and every query. Adding them to a finished system means checking every line again.
 
@@ -82,12 +82,18 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 
 **Done when** a query that forgets its filter still gets no hidden row, a grant across organisations cannot be stored, a reused connection carries no identity, no administrator can open a document for themselves, and a new machine reaches a running app with one command.
 
+**State: ready for review.** Every point in that list has a test. Three things changed on the way:
+
+- **MinIO is not in the compose file.** Its open-source edition has [reached its end of life](https://www.docker.com/blog/minio-end-of-life-how-to-stay-patched-and-audit-ready-with-docker-els/). Task 2.2 is the first to store a file, so it chooses the replacement.
+- **Only rules with something to act on were moved.** Those for people, grants and organisations are on the server. Those for publishing, deleting, inviting, reviewing and settings come with the tables and screens they need.
+- **The interface still uses its own data.** That was always phase 6. `keycloak/ask-as.mjs` shows the server's answers until then.
+
 ### Phase 2. Ingestion
 
 | ID | Task | Points | Needs |
 | --- | --- | --- | --- |
 | 2.1 | Produce the demo documents as real PDF and DOCX files | 3 | |
-| 2.2 | Upload, file store, job status | 3 | 1.5 |
+| 2.2 | Choose the file store. Upload, job status | 3 | 1.5 |
 | 2.3 | PDF parser with text positions | 5 | 2.2 |
 | 2.4 | Splitting by heading, whole tables | 5 | 2.3 |
 | 2.5 | Local embeddings in batches | 2 | 2.4 |

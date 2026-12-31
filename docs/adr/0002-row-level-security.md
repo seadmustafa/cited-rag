@@ -1,6 +1,6 @@
 # ADR 2. Permissions are enforced by row-level security
 
-**Status:** proposed
+**Status:** accepted, built in phase 1
 
 ## Context
 
