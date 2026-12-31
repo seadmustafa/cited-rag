@@ -39,7 +39,7 @@ cited-rag:
     candidates: 40
     rerank: 10
     keep: 6
-    meaning-weight: 1
+    meaning-weight: 0
     words-weight: 0.5
     fusion: 10
   files:
