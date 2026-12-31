@@ -135,7 +135,8 @@ class RetrievalQualityTest extends DemoHarbour {
         long start = System.nanoTime();
         var evidence = ask(q.reader(), q.question(), retrieval.settings()).evidence();
         times.add((System.nanoTime() - start) / 1e6);
-        (q.answerable() ? with : without).add(evidence);
+        // Nothing found at all is the weakest evidence there is.
+        (q.answerable() ? with : without).add(evidence == null ? Double.NEGATIVE_INFINITY : evidence);
       }
       double higher = with.stream().mapToDouble(a -> without.stream().filter(b -> a > b).count()).sum() / (with.size() * without.size());
       lines.add("- A question with an answer scores higher than one without, %s: **%.0f%%** of pairs. Guessing gives 50%%".formatted(heldOut ? "held out" : "development", higher * 100));
