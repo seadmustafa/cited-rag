@@ -33,9 +33,16 @@ erDiagram
 
   ORGANISATION {
     uuid id PK
+    text alias UK "its name in Keycloak"
     text name
     boolean active
     numeric monthly_limit
+  }
+  READER_GROUP {
+    uuid id PK
+    uuid org_id FK
+    text name
+    boolean everyone "where a new person starts"
   }
   APP_USER {
     uuid id PK
@@ -53,7 +60,9 @@ erDiagram
     uuid org_id FK
     uuid actor_id FK
     text kind
-    jsonb detail
+    text text
+    text result
+    text[] sources "names, not links"
     timestamptz at
   }
   RESEARCH_STEP {
@@ -162,9 +171,9 @@ create extension if not exists vector;
 
 create table passage (
   id           uuid primary key,
-  org_id       uuid not null references organisation(id),
-  document_id  uuid not null references document(id) on delete cascade,
-  page_id      uuid not null references page(id) on delete cascade,
+  org_id       uuid not null,
+  document_id  uuid not null,
+  page_id      uuid not null,
   position     int  not null,
   heading_path text not null default '',
   body         text not null,
@@ -175,7 +184,8 @@ create table passage (
                  setweight(to_tsvector('english', heading_path), 'A') ||
                  setweight(to_tsvector('english', body), 'B')
                ) stored,
-  unique (page_id, position)
+  unique (page_id, position),
+  foreign key (page_id, document_id, org_id) references page (id, document_id, org_id) on delete cascade
 );
 
 create index passage_words_idx on passage using gin (words);
@@ -190,6 +200,8 @@ set local hnsw.iterative_scan = strict_order;
 ```
 
 ## Permissions in the database
+
+The full text is in [`V1__tables.sql`](../api/src/main/resources/db/migration/V1__tables.sql) and [`V2__permissions.sql`](../api/src/main/resources/db/migration/V2__permissions.sql). This is the shape of it.
 
 First, a grant across organisations cannot be stored. The foreign keys carry the organisation with them:
 
@@ -207,47 +219,50 @@ create table document_grant (
 Then every row is filtered by organisation first, and by group or ownership second:
 
 ```sql
-create function app_org() returns uuid language sql stable
-  return nullif(current_setting('app.org_id', true), '')::uuid;
-create function app_user_id() returns uuid language sql stable
-  return nullif(current_setting('app.user_id', true), '')::uuid;
-
-alter table document enable row level security;
-alter table document force  row level security;
-alter table passage  enable row level security;
-alter table passage  force  row level security;
-
 create policy same_org on document as restrictive for all to app_reader
-using (org_id = app_org());
-create policy same_org on passage as restrictive for all to app_reader
-using (org_id = app_org());
+using (org_id is not distinct from (select app_org()) and (select app_active()));
 
 create policy readable on document for select to app_reader
 using (
-  owner_id = app_user_id()
+  owner_id = (select app_user_id())
   or exists (
     select 1
     from document_grant g
     join group_member m on m.group_id = g.group_id
     where g.document_id = document.id
-      and m.user_id = app_user_id()
+      and m.user_id = (select app_user_id())
   )
 );
 
 -- The subquery on document is itself filtered by the policies above.
 create policy readable on passage for select to app_reader
-using (exists (select 1 from document d where d.id = passage.document_id));
+using (exists (select 1 from document d where d.id = document_id));
 ```
 
-A *restrictive* policy must hold in addition to the others. Adding a generous policy later cannot open a path between organisations.
+A *restrictive* policy must hold in addition to the others. Adding a generous policy later cannot open a path between organisations. `app_active()` is true only when the person exists, belongs to that organisation, and neither is suspended. The `(select …)` around each function makes PostgreSQL work it out once for a query, not once for a row.
 
-The API connects as `app_reader`, which owns no tables and cannot bypass row security. Each request opens a transaction, checks that the person and the organisation are active, and sets `app.user_id` and `app.org_id` for that transaction only. A pooled connection cannot carry one person's rights to the next. If a setting is missing, nothing matches and the search is empty.
+**Changes have policies too.** Only an administrator can add a role or a membership, and never to themselves. Only the owner of a document can grant it. The same rules exist in Java, where they can explain a refusal. The database holds if that check is ever forgotten. Administrator and auditor are kept apart by a unique index.
 
-Administrators need titles and status for documents they cannot read. They get them from a view with exactly those columns, not from a wider policy on `document` or `passage`.
+### Four database roles
 
-The log has its own role with permission to insert and nothing else. No role used by the API can update or delete an entry.
+| Role | Can | Used by |
+| --- | --- | --- |
+| Owner of the tables | Everything | Migrations, at start |
+| `app_reader` | What the policies allow. Owns nothing, cannot bypass them | The API, for every request |
+| `app_definer` | Look past row security. Nobody can sign in as it | A few functions and views with a fixed, narrow answer |
+| `app_log` | Add a log entry, and nothing else. Nobody can sign in as it | One function, `audit_record` |
 
-`page`, `passage_box`, `document_version`, `question_run`, `run_hit` and `claim` follow the same pattern. Ingestion uses a separate role with write access.
+Each request opens a transaction, finds the person, and sets `app.user_id` and `app.org_id` for that transaction only. A pooled connection cannot carry one person's rights to the next. If a setting is missing, nothing matches and the search is empty.
+
+Finding the person comes before there is an organisation to filter by. Three functions, `sign_in_find`, `sign_in_link` and `sign_in_create`, do only that.
+
+Administrators need titles and status for documents they cannot read. They get them from the view `admin_document`, with exactly those columns, not from a wider policy on `document` or `passage`. The view `platform_organisation` gives the operator numbers, and `visible_log` hides the text of questions from administrators.
+
+A log entry takes its author from the transaction, so no caller can write somebody else's name. No role used by the API can update or delete an entry.
+
+**What this does not stop.** The API tells the database who is asking. Code that runs inside the API can name another person, so the settings protect against forgotten filters and wrong queries, not against someone who controls the API.
+
+`page`, `passage_box` and `document_version` follow the same pattern. `question_run`, `run_hit` and `claim` will, when their phases add them. Ingestion will use a separate role with write access.
 
 ## How long things are kept
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Cited RAG API
   version: 0.1.0-draft
-  description: Draft contract. Nothing implements it yet. See ../06-api.md for the event stream rules.
+  description: Draft contract. See ../06-api.md for the parts that work and for the event stream rules.
 servers:
   - url: http://localhost:8080
 security:

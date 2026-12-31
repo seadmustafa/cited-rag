@@ -91,6 +91,7 @@ flowchart TB
   research --> answer
   http --> ingest
   http --> access
+  http --> audit
   answer --> retrieval
   answer --> usage
   retrieval --> access
@@ -109,8 +110,8 @@ flowchart TB
 
 | Module | Public interface | Hides |
 | --- | --- | --- |
-| `access` | `Actor`, `withActor(work)`, `mayDo(command)` | How a person's organisation and groups reach the database session |
-| `audit` | `record(event)` | Storage. There is no update or delete |
+| `access` | `Actor`, `withActor(work)`, people, documents and organisations | How a person's organisation and groups reach the database session |
+| `audit` | `record(kind, text)`, `visible(…)` | Storage. There is no update or delete |
 | `usage` | `reserve(org, tokens)`, `settle(actual)` | Counting, prices, monthly reset |
 | `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
 | `ingestion` | `submit(file, grants)`, job status | Parsers, splitting rules, embedding batches |
@@ -143,14 +144,17 @@ sequenceDiagram
   alt active, and the organisation matches
     A->>D: Roles and groups from our own tables
     A-->>W: The answer to the request
-  else unknown, suspended or mismatched
-    A-->>W: 401 or 403, with the reason
+  else new, but Keycloak puts them in one of our organisations
+    A->>D: Add them to the first group, with the roles of the token, this once
+    A-->>W: The answer to the request
+  else suspended, mismatched or from nowhere
+    A-->>W: 403, with the reason
   end
 ```
 
 **The token introduces a person. The application's own record decides what they may do.** So a changed role or group applies to the next request, without waiting for a token to expire. See [ADR 9](adr/0009-keycloak-for-sign-in.md).
 
-Steps 1 to 8 work today with `docker compose up`. Steps 9 to 14 need the API, which is phase 1. Until then the prototype does the matching in the browser, so signing in is real but nothing behind it is protected.
+All steps work with `docker compose up`. The interface itself still does its own matching in the browser and does not call the API before phase 6. [`keycloak/ask-as.mjs`](../keycloak/ask-as.mjs) makes the whole journey from a terminal.
 
 ### From invitation to first question
 
@@ -279,7 +283,9 @@ sequenceDiagram
 | Contract | OpenAPI 3.1 | [Draft](api/openapi.yaml), used to generate the web client's types |
 | Tests | JUnit, Testcontainers, Vitest, Playwright | Permission rules need a real PostgreSQL, not a mock |
 
-Versions were the latest stable ones on 29 December 2026 and should be checked again when phase 1 starts.
+Versions were the latest stable ones on 31 December 2026, when phase 1 was built: Spring Boot 4.2.1, Spring Modulith 2.2.0, PostgreSQL 18. Spring AI arrives with phase 2.
+
+**The file store is open again.** The first plan named MinIO, whose open-source edition has [reached its end of life](https://www.docker.com/blog/minio-end-of-life-how-to-stay-patched-and-audit-ready-with-docker-els/). Phase 2 is the first to store a file, and chooses an S3-compatible replacement.
 
 **What Spring AI does not cover.** Its documentation lists [one document joiner, which concatenates](https://docs.spring.io/spring-ai/reference/rag/modules.html), and no keyword or hybrid retriever. So this project writes its own `DocumentRetriever` in SQL and its own fusion step, behind Spring AI's interfaces.
 
@@ -289,7 +295,7 @@ Versions were the latest stable ones on 29 December 2026 and should be checked a
 flowchart LR
   subgraph local["Laptop: docker compose up"]
     l1[Web] --> l2[API] --> l3[(PostgreSQL)]
-    l2 --> l4[(MinIO)]
+    l2 --> l4[("File store<br/>(phase 2)")]
     l1 --> l5[Keycloak] --> l6["Mail catcher"]
   end
   subgraph demo[Public demo]

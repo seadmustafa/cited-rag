@@ -1,6 +1,6 @@
 # ADR 5. One application with modules, not microservices
 
-**Status:** proposed
+**Status:** accepted, built in phase 1
 
 ## Context
 

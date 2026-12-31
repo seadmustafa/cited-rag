@@ -85,6 +85,16 @@
       ],
       "protocolMappers": [
         {
+          "name": "access tokens are for the API",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "cited-rag-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
           "name": "roles in the ID token",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-usermodel-client-role-mapper",

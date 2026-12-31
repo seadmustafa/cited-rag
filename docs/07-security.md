@@ -55,10 +55,11 @@ Keycloak checks who someone is. The application never sees a password. The choic
 | Access token valid for 5 minutes, session for 30 minutes without use and 10 hours at most | Realm | Works |
 | Passwords of at least 12 characters, not the e-mail. Pause after 8 wrong attempts | Realm | Works |
 | No open registration. Only an invitation creates an account | Realm | Works |
-| Signature, issuer, audience and expiry checked on every request | API | Phase 1 |
-| Person, organisation and suspension looked up on every request | API | Phase 1 |
+| Signature, issuer, audience and expiry checked on every request | API | Works |
+| Person, organisation and suspension looked up on every request | API | Works |
+| An e-mail address counts only when Keycloak has confirmed it, and only once | API | Works |
 
-**Until phase 1 the sign-in protects nothing.** The prototype keeps its invented documents and its rules in the page, where anyone can read them. The realm file holds demo passwords and is for local use only.
+**In the interface the sign-in still protects nothing.** The API is protected since phase 1, but the prototype does not use it before phase 6. It keeps its invented documents and its rules in the page, where anyone can read them. The realm file holds demo passwords and is for local use only.
 
 ## Who can do what
 
@@ -76,7 +77,7 @@ Keycloak checks who someone is. The application never sees a password. The choic
 | Read the log | | | all | without question text | platform events |
 | Create organisations, set limits | | | | | yes |
 
-No column reads everything. The prototype implements this table in [`web/src/access.ts`](../web/src/access.ts), with tests for each rule.
+No column reads everything. The prototype implements this table in [`web/src/access.ts`](../web/src/access.ts). On the server, the rules for people, grants and organisations are in [`Rules.java`](../api/src/main/java/io/github/seadmustafa/citedrag/access/Rules.java) and again as [policies in the database](04-data-model.md#permissions-in-the-database).
 
 ```mermaid
 flowchart LR
@@ -114,6 +115,8 @@ sequenceDiagram
 Filtering after ranking would also hide the text, but it leaks in other ways: fewer results than expected, changed ranks, a slower reply. Here the hidden rows never enter the calculation.
 
 ## Threats
+
+**Tested since phase 1:** T1, T2, T13, T14, T19, and the parts of T3 and T11 that need no search. The tests are [`RowSecurityTest`](../api/src/test/java/io/github/seadmustafa/citedrag/RowSecurityTest.java), [`PermissionsTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/PermissionsTest.java) and [`SignInTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/SignInTest.java).
 
 | ID | Threat | Defence | Proof |
 | --- | --- | --- | --- |

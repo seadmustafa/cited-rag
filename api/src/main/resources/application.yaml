@@ -1,0 +1,28 @@
+spring:
+  application.name: cited-rag-api
+  # The API itself signs in as app_reader, which owns nothing and cannot bypass row security.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cited_rag}
+    username: app_reader
+    password: ${DB_READER_PASSWORD:reader-local-only}
+  # Only the migrations use the owner of the tables.
+  flyway:
+    user: ${DB_OWNER:cited_rag}
+    password: ${DB_OWNER_PASSWORD:owner-local-only}
+    locations: ${DB_MIGRATIONS:classpath:db/migration}
+    placeholders:
+      reader_password: ${DB_READER_PASSWORD:reader-local-only}
+    # Turning the demo data off later must not stop the start.
+    ignore-migration-patterns: ['repeatable:missing']
+  security.oauth2.resourceserver.jwt:
+    issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8081/realms/cited-rag}
+    # Inside Docker the keys are fetched at another address than the one browsers use.
+    jwk-set-uri: ${KEYCLOAK_KEYS:http://localhost:8081/realms/cited-rag/protocol/openid-connect/certs}
+    audiences: cited-rag-api
+  mvc.problemdetails.enabled: true
+  jackson.default-property-inclusion: non_null
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.probes.enabled: true
+server:
+  shutdown: graceful

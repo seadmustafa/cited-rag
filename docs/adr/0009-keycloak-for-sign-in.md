@@ -1,6 +1,6 @@
 # ADR 9. Keycloak signs people in, the application decides what they may do
 
-**Status:** accepted for sign-in in the browser. Token checks on the server come with phase 1
+**Status:** accepted, built in phase 1
 
 ## Context
 

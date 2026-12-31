@@ -1,5 +1,40 @@
-# Sign-in for local work. The passwords here are public, so never expose these ports.
+# Everything, on one computer: docker compose up -d --wait
+# The passwords here are public, so never expose these ports.
 services:
+  # The interface. Until phase 6 it still answers from its own invented documents.
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    ports: ['127.0.0.1:5173:80']
+    depends_on: [api, keycloak]
+  api:
+    build: api
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/cited_rag
+      DB_MIGRATIONS: classpath:db/migration,classpath:db/demo
+      KEYCLOAK_ISSUER: http://localhost:8081/realms/cited-rag
+      KEYCLOAK_KEYS: http://keycloak:8081/realms/cited-rag/protocol/openid-connect/certs
+    ports: ['127.0.0.1:8080:8080']
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'bash', '-c', "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: cited_rag
+      POSTGRES_USER: cited_rag
+      POSTGRES_PASSWORD: owner-local-only
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['db:/var/lib/postgresql']
+    healthcheck:
+      # Over the network, because the server that prepares a new database listens on its socket only.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'cited_rag']
+      interval: 3s
+      timeout: 5s
+      retries: 30
   keycloak:
     image: keycloak/keycloak:26.8.4
     command: start-dev --http-port=8081 --import-realm
@@ -19,3 +54,5 @@ services:
   mail:
     image: axllent/mailpit:v1.35.1
     ports: ['127.0.0.1:8025:8025']
+volumes:
+  db:
