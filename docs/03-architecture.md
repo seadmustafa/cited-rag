@@ -41,7 +41,7 @@ flowchart LR
     web["<b>Web app</b><br/>React, TypeScript"]
   end
   subgraph server[Server]
-    api["<b>API</b><br/>Spring Boot, Spring AI<br/>one deployable, nine modules"]
+    api["<b>API</b><br/>Spring Boot, Spring AI<br/>one deployable, ten modules"]
     models["<b>Local models</b><br/>ONNX, in the same process<br/>embeddings, re-ranker"]
   end
   subgraph data[Data]
@@ -82,6 +82,7 @@ flowchart TB
   retrieval["<b>retrieval</b><br/>meaning, words,<br/>merge, re-rank"]
   ingest["<b>ingestion</b><br/>parse, split, embed"]
   access["<b>access</b><br/>organisations, people,<br/>roles, groups, session"]
+  models["<b>models</b><br/>embeddings,<br/>re-ranker"]
   audit["<b>audit</b><br/>append-only log"]
   usage["<b>usage</b><br/>tokens and limits"]
   eval["<b>evaluation</b><br/>questions, metrics, gate"]
@@ -95,6 +96,8 @@ flowchart TB
   answer --> retrieval
   answer --> usage
   retrieval --> access
+  retrieval --> models
+  ingest --> models
   usage --> access
   access --> audit
   ingest --> audit
@@ -105,7 +108,7 @@ flowchart TB
   classDef core fill:#64182a,stroke:#64182a,color:#fff
   classDef mark fill:#ffe03a,stroke:#1d1316,color:#1d1316
   class http,research,answer,retrieval,ingest core
-  class access,audit,usage,eval mark
+  class access,audit,usage,eval,models mark
 ```
 
 | Module | Public interface | Hides |
@@ -115,6 +118,7 @@ flowchart TB
 | `usage` | `reserve(org, tokens)`, `settle(actual)` | Counting, prices, monthly reset |
 | `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
 | `ingestion` | `Uploads`, `Library`: submit a file, follow the job, read a page, delete | Parsers, splitting rules, embeddings, file store, worker |
+| `models` | `question(text)`, `passages(texts)`, `scores(question, passages)` | Model files, tokenizer, batches |
 | `retrieval` | `retrieve(question)` returning a `Trace` | SQL, fusion, re-ranker |
 | `answer` | `ask(question)` returning a stream of events | Prompt, model, citation mapping |
 | `evaluation` | `run(set, settings)`, `gate(result)` | Metrics, reports, the review queue |
@@ -309,7 +313,7 @@ sequenceDiagram
 | Embeddings | `e5-small-v2`, ONNX, 384 dimensions | Runs locally, so documents are not sent out to be indexed. English only. See [ADR 12](adr/0012-local-embeddings.md) |
 | File store | Versity S3 Gateway on a folder | The S3 interface in one small container. Any S3 service can replace it. See [ADR 11](adr/0011-file-store.md) |
 | Reading files | PDFBox, Apache POI, commonmark | Give positions, styles and structure. No service needed |
-| Re-ranker | Decided by test in phase 3 | See [ADR 4](adr/0004-reranker-by-measurement.md) |
+| Re-ranker | `ms-marco-MiniLM-L6-v2`, ONNX, 8 bit | Chosen by test from four. Runs locally. See [ADR 4](adr/0004-reranker-by-measurement.md) |
 | Answers | Claude, with citations turned on | The API returns [valid pointers to the given documents](https://platform.claude.com/docs/en/build-with-claude/citations). See [ADR 3](adr/0003-api-citations.md) |
 | Sign-in | Keycloak 26.8, one realm with organisations | Passwords, resets, invitations and later single sign-on, without writing them. See [ADR 9](adr/0009-keycloak-for-sign-in.md) |
 | Frontend | React, TypeScript, Vite | Already in use in the prototype |
@@ -351,7 +355,7 @@ The public demo holds only the invented documents, limits questions per visitor 
 | --- | --- |
 | Claude API slow or down | Time out, then send the best passages as quotes and say why |
 | Model cites nothing | Treated as a refusal, never shown as an answer |
-| Local re-ranker fails | Continue with the merged order and record it in the trace |
+| Local re-ranker fails | Continue with the merged order. The trace then has no re-ranked list |
 | File store down | Uploads get `503`. Reading pages continues, because passages are in the database. Deletions wait and are tried again |
 | A file cannot be read | The job says why. No row and no file stays behind |
 | Database down | Error with a retry. No cached answers, because a cache could outlive a permission |

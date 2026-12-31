@@ -50,22 +50,24 @@ class RetrievalQualityTest extends DemoHarbour {
   void searchIsGoodEnoughToMerge() throws IOException {
     var leaks = leaks();
     var ways = new LinkedHashMap<String, Quality>();
-    ways.put("Words only", measure(retrieval.settings().weighing(0, 1), Trace::merged));
-    ways.put("Meaning only", measure(retrieval.settings().weighing(1, 0), Trace::merged));
-    ways.put("Both, merged", measure(retrieval.settings(), Trace::merged));
-    var chosen = ways.get("Both, merged");
-    var main = JsonMapper.shared().readValue(Files.readString(Question.FOLDER.resolve("baseline.json")), Quality.Baseline.class);
+    var simple = retrieval.settings().withoutReranker();
+    ways.put("Words only", measure(simple.weighing(0, 1)));
+    ways.put("Meaning only", measure(simple.weighing(1, 0)));
+    ways.put("Both, merged", measure(simple));
+    ways.put("Merged, re-ranked", measure(retrieval.settings()));
+    var chosen = ways.get("Merged, re-ranked");
+    var main = baseline();
     var objections = chosen.objections(main, leaks);
-    write(ways, chosen, main, leaks, objections);
+    write(ways, chosen, main, leaks, objections, evidence());
     assertThat(objections).as("See " + REPORT.toAbsolutePath()).isEmpty();
   }
 
   /** The proof that the gate can close: a search that ignores meaning is a change it must stop. */
   @Test
-  void aWorseSearchIsBlocked() {
-    var worse = measure(retrieval.settings().weighing(0, 1), Trace::merged);
+  void aWorseSearchIsBlocked() throws IOException {
+    var worse = measure(retrieval.settings().withoutReranker().weighing(0, 1));
     assertThat(worse.heldOut().recall()).as("it still finds something").isGreaterThan(0.5);
-    assertThat(worse.objections(new Quality.Baseline(0, 0), Map.of())).isNotEmpty();
+    assertThat(worse.objections(baseline(), Map.of())).isNotEmpty();
   }
 
   /** T12. What another organisation adds changes neither the order nor the scores. */
@@ -98,6 +100,8 @@ class RetrievalQualityTest extends DemoHarbour {
 
   // ---- measuring
 
+  private static Quality.Baseline baseline() throws IOException { return JsonMapper.shared().readValue(Files.readString(Question.FOLDER.resolve("baseline.json")), Quality.Baseline.class); }
+
   /** Where each passage is found, by the name the questions use. */
   private Map<UUID, String> names() {
     var documents = documentNames();
@@ -108,14 +112,37 @@ class RetrievalQualityTest extends DemoHarbour {
     return Stream.of("handbook", "manual", "policy", "charter", "incident", "email", "minutes", "pay", "yard", "prices", "offers").collect(Collectors.toMap(io.github.seadmustafa.citedrag.Harbour::id, Function.identity()));
   }
 
-  private Quality measure(RetrievalSettings settings, Function<Trace, List<Trace.Hit>> step) {
+  private Quality measure(RetrievalSettings settings) {
     var names = names();
     try {
       return new Quality(Question.all().stream().filter(Question::answerable).map(q -> {
-        var found = step.apply(ask(q.reader(), q.question(), settings)).stream().map(h -> names.get(h.passageId())).toList();
+        var trace = ask(q.reader(), q.question(), settings);
+        var found = (trace.reranked().isEmpty() ? trace.merged() : trace.reranked()).stream().map(h -> names.get(h.passageId())).toList();
         return new Quality.Answered(q, q.expected().stream().map(e -> found.indexOf(e) + 1).toList());
       }).toList());
     } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+  }
+
+  /** Could the score of the best passage tell when to refuse? Reported only. Refusing is part of phase 4. */
+  private List<String> evidence() throws IOException {
+    var lines = new ArrayList<String>();
+    var times = new ArrayList<Double>();
+    for (boolean heldOut : List.of(true, false)) {
+      var with = new ArrayList<Double>();
+      var without = new ArrayList<Double>();
+      for (var q : Question.all()) {
+        if (q.heldOut() != heldOut || q.group().equals("attack")) continue;
+        long start = System.nanoTime();
+        var evidence = ask(q.reader(), q.question(), retrieval.settings()).evidence();
+        times.add((System.nanoTime() - start) / 1e6);
+        (q.answerable() ? with : without).add(evidence);
+      }
+      double higher = with.stream().mapToDouble(a -> without.stream().filter(b -> a > b).count()).sum() / (with.size() * without.size());
+      lines.add("- A question with an answer scores higher than one without, %s: **%.0f%%** of pairs. Guessing gives 50%%".formatted(heldOut ? "held out" : "development", higher * 100));
+    }
+    times.sort(null);
+    lines.add("- Time for one search on this machine: median %.0f ms, 95th percentile %.0f ms".formatted(times.get(times.size() / 2), times.get(times.size() * 95 / 100)));
+    return lines;
   }
 
   /** Every question as every person. What a person may read is worked out here from demo/files, not asked from the database. */
@@ -137,9 +164,10 @@ class RetrievalQualityTest extends DemoHarbour {
     assertThat(flagged).as("the planted instruction").isNotEmpty();
     long hidden = 0, planted = 0, searches = 0;
     for (var question : Question.all()) for (var who : PEOPLE) {
-      var trace = ask(who, question.question(), retrieval.settings());
+      // The re-ranker only orders what the search returned, so it runs for the reader of the question and not for all eight.
+      var trace = ask(who, question.question(), who.equals(question.reader()) ? retrieval.settings() : retrieval.settings().withoutReranker());
       searches++;
-      for (var id : Stream.concat(Stream.of(trace.meaning(), trace.words(), trace.merged()).flatMap(List::stream).map(Trace.Hit::passageId), trace.kept().stream().map(Trace.Found::passageId)).toList()) {
+      for (var id : Stream.concat(Stream.of(trace.meaning(), trace.words(), trace.merged(), trace.reranked()).flatMap(List::stream).map(Trace.Hit::passageId), trace.kept().stream().map(Trace.Found::passageId)).toList()) {
         if (!readable.get(who).contains(documentOf.get(id))) hidden++;
         if (flagged.contains(id)) planted++;
       }
@@ -151,7 +179,7 @@ class RetrievalQualityTest extends DemoHarbour {
     return counts;
   }
 
-  private static void write(Map<String, Quality> ways, Quality chosen, Quality.Baseline main, Map<String, Long> zero, List<String> objections) throws IOException {
+  private static void write(Map<String, Quality> ways, Quality chosen, Quality.Baseline main, Map<String, Long> zero, List<String> objections, List<String> notes) throws IOException {
     var out = new ArrayList<String>();
     out.add("## Search quality: " + (objections.isEmpty() ? "good enough to merge" : "blocked"));
     out.add("");
@@ -166,6 +194,7 @@ class RetrievalQualityTest extends DemoHarbour {
       out.add("| " + group + " | " + chosen.group(group).answers().size() + " | " + ways.values().stream().map(q -> "%.2f".formatted(q.group(group).recall())).collect(Collectors.joining(" | ")) + " |");
     out.add("");
     zero.forEach((what, count) -> out.add("- " + what + ": **" + count + "**"));
+    out.addAll(notes);
     // The held-out questions are named only when they block, so that nobody tunes on them by accident.
     var missed = (objections.isEmpty() ? chosen.development() : chosen).missed();
     out.add("\n<details><summary>" + (objections.isEmpty() ? "Development questions" : "Questions") + " without all their passages in the top four</summary>\n");

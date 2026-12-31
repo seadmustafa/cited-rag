@@ -84,7 +84,7 @@ flowchart TB
   scope --> w["<b>By words</b><br/>full-text rank<br/>top 40"]
   m --> f["<b>Merge</b><br/>reciprocal rank fusion"]
   w --> f
-  f -- top 20 --> r["<b>Re-rank</b><br/>question and passage<br/>read together"]
+  f -- top 10 --> r["<b>Re-rank</b><br/>question and passage<br/>read together"]
   r -- top 6 --> g{"Enough<br/>evidence?"}
   g -- no --> no([Refuse])
   g -- yes --> a["<b>Answer</b><br/>Claude, citations on"]
@@ -101,7 +101,7 @@ flowchart TB
   class no,drop grey
 ```
 
-The numbers 40, 20 and 6 are starting points. Phase 3 tunes them on the development questions only.
+The numbers were chosen on the development questions only, and are settings in [`application.yaml`](../api/src/main/resources/application.yaml). The [results](08-evaluation.md#results) show what each step adds.
 
 ### Why two searches
 
@@ -110,30 +110,37 @@ The numbers 40, 20 and 6 are starting points. Phase 3 tunes them on the developm
 | "clause 11" | Finds the exact number | Often misses it |
 | "How soon do people get their money back?" | Misses "Refunds are paid within seven days" | Finds it |
 
-Scores from the two searches cannot be compared, so fusion uses only positions. A passage at position `r` in a list gains `1 / (60 + r)`, and its gains are added up.
+Scores from the two searches cannot be compared, so the merge uses only places. A passage at place `r` gains `1 / (10 + r)` from the search by meaning and half of that from the search by words, and its gains are added up. With equal weights, the search by words pushed good results for reworded questions out of the top four.
+
+Both searches and the merge are one SQL statement, in [`Retrieval.java`](../api/src/main/java/io/github/seadmustafa/citedrag/retrieval/Retrieval.java). This is its shape:
 
 ```sql
-with input as (
-  select cast(:question_vector as vector) as v,
-         websearch_to_tsquery('english', :question) as q
-), meaning as (
-  select id, row_number() over (order by distance) as r
-  from (select p.id, p.embedding <=> i.v as distance
-        from passage p, input i order by distance limit 40) near
-), words as (
-  select id, row_number() over (order by score desc) as r
-  from (select p.id, ts_rank_cd(p.words, i.q) as score
-        from passage p, input i where p.words @@ i.q
-        order by score desc limit 40) hit
-)
-select id, sum(1.0 / (60 + r)) as score
-from (select * from meaning union all select * from words) both_lists
-group by id
-order by score desc
-limit 20;
+with question as materialized (
+  select cast(:vector as vector) as vector,
+         replace(plainto_tsquery('english', :question)::text, '&', '|')::tsquery as words
+), searchable as materialized (
+  select p.id, p.embedding <=> q.vector as distance,
+         case when p.words @@ q.words then ts_rank_cd(p.words, q.words) end as score
+  from question q, document d
+  join page g on g.version_id = d.current_version_id
+  join passage p on p.page_id = g.id
+  where d.archived_at is null and not p.suspicious
+), meaning as (…the 40 nearest…), words as (…the 40 best…)
+select …, coalesce(1.0 / (10 + m.place), 0) + coalesce(0.5 / (10 + w.place), 0) as merged_score
+from meaning m full join words w using (id)
+order by merged_score desc;
 ```
 
-This is a sketch, to be tested in phase 3. The final query also joins `document` to search only current versions. PostgreSQL's ranking is not BM25, which matters for rare words. If word search turns out to be the weak link, a BM25 extension is the next thing to try.
+- **No permission is mentioned.** The statement runs as the reader, and [row-level security](04-data-model.md#permissions-in-the-database) decides what `searchable` holds.
+- **The words of a question are joined with "or".** With "and", which is the default, three of four questions found nothing in the top four.
+- **Passages with an instruction for a machine are left out here,** so they can never become evidence.
+- **PostgreSQL's ranking is not BM25.** We also counted how rare each word is among the passages the reader may see. It made no difference here, so the built-in ranking stays.
+
+**How it grows.** Every passage of the reader is compared, without an index. On a laptop-sized machine with four cores, the statement took about 0.4 seconds for 20,000 passages, which is some 2,000 pages, when every passage matched a word of the question. That is the limit in [Q6](01-product-brief.md) before the re-ranker has started, so a collection of that size needs the vector index of task 8.3.
+
+### Reading the best few again
+
+The re-ranker gets the ten best passages, each with its heading. It reads the question and the passage together, which the search by meaning cannot do. [ADR 4](adr/0004-reranker-by-measurement.md) says why this model and why ten.
 
 ## From evidence to claims
 
@@ -146,12 +153,14 @@ Two consequences shape the design:
 
 ### Three chances to refuse
 
+The second one is still open. Phase 3 tried to refuse when the best score of the re-ranker is low, and [it does not work well enough](08-evaluation.md#when-to-refuse). Phase 4 decides how.
+
 ```mermaid
 stateDiagram-v2
   [*] --> Searching
   Searching --> Refused: no readable passage matches
   Searching --> Judging: passages found
-  Judging --> Refused: best score below the gate
+  Judging --> Refused: evidence too weak
   Judging --> Writing: enough evidence
   Writing --> Refused: answer has no valid citation
   Writing --> Answered: at least one cited claim
@@ -210,7 +219,7 @@ The prototype runs in the browser, with a stand-in for each part.
 | By meaning | Synonym groups and letter patterns | Embedding model |
 | By words | BM25 | PostgreSQL full-text search |
 | Merge | Reciprocal rank fusion | The same |
-| Re-rank | Share of the question's words covered | Cross-encoder or model-based re-ranker |
+| Re-rank | Share of the question's words covered | Cross-encoder |
 | Answer | Written by hand for seven questions, a quote for the rest | Claude with citations |
 | Permissions | Filter before ranking | Row-level security, plus the same filter |
 | Research plan | Written by hand for two questions. Others are split at commas and "and" | A model call that returns two to four questions |

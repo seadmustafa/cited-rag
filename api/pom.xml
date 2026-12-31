@@ -91,6 +91,26 @@
   <build>
     <finalName>cited-rag-api</finalName>
     <plugins>
+      <!-- The re-ranking model, at one commit and with a checksum. Kept in the local Maven repository after the first build. -->
+      <plugin>
+        <groupId>io.github.download-maven-plugin</groupId>
+        <artifactId>download-maven-plugin</artifactId>
+        <version>2.2.0</version>
+        <executions>
+          <execution>
+            <id>reranker</id>
+            <phase>process-resources</phase>
+            <goals><goal>wget</goal></goals>
+            <configuration>
+              <url>https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a/onnx/model_quint8_avx2.onnx</url>
+              <sha256>c80a8b34256ea453093d612e3ac48d3d965a0c0a48c7906709af8b8e28461bf9</sha256>
+              <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+              <outputFileName>ms-marco-MiniLM-L6-v2.onnx</outputFileName>
+              <retries>3</retries>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
     </plugins>
   </build>

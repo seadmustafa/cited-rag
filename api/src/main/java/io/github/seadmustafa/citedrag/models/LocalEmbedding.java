@@ -49,7 +49,7 @@ public class LocalEmbedding implements EmbeddingModel {
     counter = tokenizer(Map.of("padding", "false", "truncation", "false"));
   }
 
-  private static HuggingFaceTokenizer tokenizer(Map<String, String> options) throws IOException {
+  static HuggingFaceTokenizer tokenizer(Map<String, String> options) throws IOException {
     try (var file = new ClassPathResource("e5-small-v2-tokenizer.json").getInputStream()) { return HuggingFaceTokenizer.newInstance(file, options); }
   }
 

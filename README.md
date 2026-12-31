@@ -4,7 +4,7 @@ Ask a question about your documents. Every claim in the answer leads to the page
 
 ![A question is asked, pages light up as they are searched, and a yellow stroke joins the answer to its source page](docs/images/demo.gif)
 
-> **Status: phase 2 of 9, reading documents.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. The interface is still a prototype that runs in the browser on its own invented data, and there is no language model yet. The plan is in [`docs/`](docs/README.md).
+> **Status: phase 3 of 9, finding the right passage.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. Search by meaning and by words is built and [measured](docs/08-evaluation.md#results), but has no address in the API before phase 4. The interface is still a prototype that runs in the browser on its own invented data, and there is no language model yet. The plan is in [`docs/`](docs/README.md).
 
 ## What makes it different
 
@@ -16,7 +16,7 @@ Ask a question about your documents. Every claim in the answer leads to the page
 - **Hard questions in steps.** Research mode runs several searches, follows references between clauses, and shows what it could not find.
 - **It can say no.** If the documents do not hold the answer, you get a refusal and the closest pages.
 - **Old answers stay honest.** Your history shows when a source was replaced, and what changed in it.
-- **Quality that can block a merge.** A set of test questions is planned to run on every pull request.
+- **Quality that can block a merge.** 180 test questions run on every pull request. On the ones held back from tuning, 96% of the right passages are in the top four.
 
 ## Start everything
 
@@ -107,6 +107,8 @@ cd api && ./mvnw verify   # needs Docker and Java 25
 cd web && npm test
 ```
 
+Search has a test of its own kind: [180 questions](evaluation/README.md), a report, and a limit it may not fall below.
+
 The API tests run on a real PostgreSQL and a real file store, with the real embedding model. Every demo file is read and compared with the text it was made from. Some of them skip the application and send SQL that a bug could send, to show that [the database alone](docs/07-security.md#how-a-permission-is-enforced) keeps the rows apart.
 
 In the web app, `npm test` checks retrieval, refusals, citations, research, follow-ups, version comparison, roles and the separation of organisations. `npm run build` writes the whole demo to one HTML file.
@@ -123,7 +125,8 @@ In the web app, `npm test` checks retrieval, refusals, citations, research, foll
 | Research | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
 | Follow-ups | Rewritten by hand for eight. Others are joined to the question before |
 | API: uploading, versions, passages with positions, deletion | Real, for PDF, Word and Markdown. Scans are refused, because there is no text recognition |
-| Embeddings in the API | Real, from a local English model. Nothing searches them before phase 3 |
+| Embeddings in the API | Real, from a local English model |
+| Search in the API | Real, with two searches, a merge and a re-ranking model. Only the tests use it before phase 4 |
 | Adding documents in the interface | Text and Markdown only |
 | Cost | An estimate from list prices. Nothing is billed |
 | Sign-in with Docker | Real: Keycloak, passwords, sessions, invitations by e-mail |
@@ -140,8 +143,8 @@ Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, Keyclo
 | --- | --- |
 | **0. Design** | Prototype, sign-in and plan, ready for review |
 | **1. Foundation** | Organisations, roles, row-level security, log, CI |
-| **2. Ingestion** | PDF and DOCX files become passages with positions. Ready for review |
-| 3. Retrieval | Hybrid search, re-ranking and the quality gate |
+| **2. Ingestion** | PDF and DOCX files become passages with positions |
+| **3. Retrieval** | Hybrid search, re-ranking and the quality gate. Ready for review |
 | 4. Answers | Cited claims from the model, or a refusal |
 | 5. Research | Several searches for one question |
 | 6. Reader interface | The reader side on the real API |

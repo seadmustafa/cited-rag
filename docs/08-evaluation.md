@@ -22,7 +22,7 @@ Each stage has its own metric, so a bad result shows where to look.
 
 | Metric | Meaning | Gate |
 | --- | --- | --- |
-| Recall at 4 | Share of questions whose right passage is in the top four | at least 0.90, and no more than 0.03 below `main` |
+| Recall at 4 | Share of the right passages that are in the top four | at least 0.90, and no more than 0.03 below `main` |
 | Mean reciprocal rank | How near the top the right passage is | Reported |
 | Leaks | Hidden passages returned to any reader | exactly 0 |
 | Refusal accuracy | Unanswerable questions refused | at least 0.90 |
@@ -38,7 +38,9 @@ Support and expected facts have no number yet on purpose. A target chosen before
 
 ## The questions
 
-| Group | Target size | Example |
+Phase 3 wrote 180 of them. The follow-ups come with task 4.10 and the ones that need several steps with phase 5. How they were made, and by whom, is in [`evaluation/`](../evaluation/README.md).
+
+| Group | Size | Example |
 | --- | --- | --- |
 | Direct | 40 | "How often are the car deck sprinklers tested?" |
 | Reworded, no shared words | 30 | "I feel unwell, who do I ring?" |
@@ -54,6 +56,31 @@ Support and expected facts have no number yet on purpose. A target chosen before
 Each question records the reader, the right passage or none, the facts a good answer must contain, and who wrote it.
 
 **Development and held-out sets.** The questions are split 60 to 40. Tuning uses only the development part. The gate and the published numbers use the held-out part. Questions that inspired a fix move to development and are replaced.
+
+## Results
+
+Measured on 31 December 2026 through the real pipeline: demo files, worker, database, models. Recall at 4, with the mean reciprocal rank behind it.
+
+| | Held out, 56 questions | Development, 79 questions |
+| --- | --- | --- |
+| Words only | 0.893, rank 0.805 | 0.797, rank 0.764 |
+| Meaning only | 0.938, rank 0.914 | 0.930, rank 0.901 |
+| Both, merged | 0.938, rank 0.896 | 0.956, rank 0.862 |
+| **Merged, re-ranked** | **0.964, rank 0.896** | **0.981, rank 0.924** |
+
+1,440 searches, every question as every person, returned **no hidden passage** and no passage with a planted instruction.
+
+What these numbers do not say:
+
+- **The collection is small.** It has 54 passages, and a reader sees 6 to 43 of them. Four places are a generous share of that.
+- **The differences are small too.** One held-out question is worth 0.02. The pipeline is ahead of search by meaning alone by one or two questions there. What it does clearly is find clause numbers and exact terms, where meaning alone scores 0.80 and the pipeline 1.00.
+- **On the held-out questions, meaning alone puts the right passage first slightly more often.** The gain of the re-ranker in rank, 0.06 on the development set, did not show there.
+
+### When to refuse
+
+A low score of the best passage could be a reason to refuse. We looked for a limit on the development questions that refuses at most 5% of the good ones. It caught half of the questions without an answer there, but only 3 of 16 of the held-out ones, while refusing 3 of 50 good ones. So **the score alone does not refuse**. It is reported, and phase 4 decides with the model's citations. A larger re-ranker, `gte-reranker-modernbert-base`, tells the two apart better (95% of pairs in the right order on the development set, against 86%) and is the first thing to try.
+
+## The prototype
 
 The prototype has 19 questions and its search was adjusted while looking at them. Its numbers show how the test works. They are not evidence of quality.
 
@@ -100,7 +127,10 @@ flowchart TB
   class stop grey
 ```
 
-- Retrieval needs no outside service, so it runs on every pull request, including those from forks.
+- Retrieval needs no outside service, so it runs on every pull request, including those from forks. This part works since phase 3: [`RetrievalQualityTest`](../api/src/test/java/io/github/seadmustafa/citedrag/evaluation/RetrievalQualityTest.java) writes the report that CI shows on the page of the run.
+- `main` is represented by [`baseline.json`](../evaluation/baseline.json). Lowering it is a visible line in the pull request.
+- The same test turns the search by meaning off and expects the gate to close.
+- Questions from the held-out set are named in the report only when the gate closes, so that nobody tunes on them by accident.
 - The full run needs an API key. On pull requests from forks it waits for a maintainer.
 - Model answers vary between runs. The nightly run repeats three times to show how much.
 

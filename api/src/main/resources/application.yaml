@@ -37,6 +37,7 @@ cited-rag:
   retrieval:
     # Chosen on the development questions in evaluation/questions.json. See docs/08-evaluation.md.
     candidates: 40
+    rerank: 10
     keep: 6
     meaning-weight: 1
     words-weight: 0.5

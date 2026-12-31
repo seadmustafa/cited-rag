@@ -2,17 +2,21 @@ package io.github.seadmustafa.citedrag.retrieval;
 
 import io.github.seadmustafa.citedrag.access.Access;
 import io.github.seadmustafa.citedrag.models.LocalEmbedding;
+import io.github.seadmustafa.citedrag.models.Reranker;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Two searches and their merge, in one statement. The query does not mention permissions: it runs as the
+ * Two searches and their merge, in one statement. Then a slower model reads the best few again. The query does not mention permissions: it runs as the
  * reader, and row-level security takes away everything else before anything is ranked.
  */
 @Component
@@ -20,10 +24,11 @@ import org.springframework.stereotype.Component;
 public class Retrieval {
   /*
    * "searchable" is every passage this reader may see, in the current version, without the ones that speak to a machine.
+   * Without "materialized", PostgreSQL would read the question again for every passage.
    * The words of a question are joined with "or". With "and", most whole sentences find nothing.
    */
   private static final String SEARCH = """
-    with question as (
+    with question as materialized (
       select cast(:vector as vector) as vector, replace(plainto_tsquery('english', :question)::text, '&', '|')::tsquery as words
     ), searchable as materialized (
       select p.id, p.embedding <=> q.vector as distance, case when p.words @@ q.words then ts_rank_cd(p.words, q.words) end as score
@@ -35,7 +40,7 @@ public class Retrieval {
       select id, distance, row_number() over (order by distance, id)::int as place from searchable
       where :meaningWeight > 0 order by place limit :candidates
     ), words as (
-      select id, score, row_number() over (order by score desc, id)::int as place from searchable
+      select id, score, row_number() over (order by score desc, distance, id)::int as place from searchable
       where score is not null and :wordsWeight > 0 order by place limit :candidates
     )
     select p.id, d.id as document_id, d.title, v.number as version, g.number as page, p.heading_path, p.body,
@@ -48,15 +53,19 @@ public class Retrieval {
 
   private record Row(Trace.Found found, Integer meaningPlace, double meaningScore, Integer wordsPlace, double wordsScore, double mergedScore) {}
 
+  private static final Logger log = LoggerFactory.getLogger(Retrieval.class);
+
   private final Access access;
   private final JdbcClient db;
   private final LocalEmbedding model;
+  private final Reranker reranker;
   private final RetrievalSettings settings;
 
-  Retrieval(Access access, JdbcClient db, LocalEmbedding model, RetrievalSettings settings) {
+  Retrieval(Access access, JdbcClient db, LocalEmbedding model, Reranker reranker, RetrievalSettings settings) {
     this.access = access;
     this.db = db;
     this.model = model;
+    this.reranker = reranker;
     this.settings = settings;
   }
 
@@ -70,10 +79,30 @@ public class Retrieval {
       .param("meaningWeight", with.meaningWeight()).param("wordsWeight", with.wordsWeight()).param("fusion", with.fusion())
       .query((r, _) -> new Row(new Trace.Found(r.getObject("id", UUID.class), r.getObject("document_id", UUID.class), r.getString("title"), r.getInt("version"), r.getInt("page"), r.getString("heading_path"), r.getString("body")),
         r.getObject("meaning_place", Integer.class), r.getDouble("meaning_score"), r.getObject("words_place", Integer.class), r.getDouble("words_score"), r.getDouble("merged_score"))).list());
-    var merged = new java.util.ArrayList<Trace.Hit>();
+    var merged = new ArrayList<Trace.Hit>();
     for (var row : rows) merged.add(new Trace.Hit(row.found().passageId(), merged.size() + 1, row.mergedScore()));
-    return new Trace(places(rows, Row::meaningPlace, Row::meaningScore), places(rows, Row::wordsPlace, Row::wordsScore), List.copyOf(merged),
-      rows.stream().limit(with.keep()).map(Row::found).toList());
+    var best = rerank(question, rows.stream().limit(with.rerank()).map(Row::found).toList());
+    var reranked = new ArrayList<Trace.Hit>();
+    for (var b : best) reranked.add(new Trace.Hit(b.found().passageId(), reranked.size() + 1, b.score()));
+    return new Trace(places(rows, Row::meaningPlace, Row::meaningScore), places(rows, Row::wordsPlace, Row::wordsScore), List.copyOf(merged), List.copyOf(reranked),
+      (best.isEmpty() ? rows.stream().map(Row::found) : best.stream().map(Scored::found)).limit(with.keep()).toList(),
+      best.isEmpty() ? null : best.getFirst().score());
+  }
+
+  private record Scored(Trace.Found found, double score) {}
+
+  /** The connection is back in the pool by now. If the model fails, the merged order is still a good one. */
+  private List<Scored> rerank(String question, List<Trace.Found> found) {
+    try {
+      var scores = reranker.scores(question, found.stream().map(f -> f.heading() + "\n" + f.text()).toList());
+      var all = new ArrayList<Scored>();
+      for (int i = 0; i < scores.length; i++) all.add(new Scored(found.get(i), scores[i]));
+      all.sort(Comparator.comparingDouble(Scored::score).reversed());
+      return all;
+    } catch (RuntimeException e) {
+      log.error("The re-ranker failed. The merged order is used", e);
+      return List.of();
+    }
   }
 
   private static List<Trace.Hit> places(List<Row> rows, Function<Row, Integer> place, Function<Row, Double> score) {
