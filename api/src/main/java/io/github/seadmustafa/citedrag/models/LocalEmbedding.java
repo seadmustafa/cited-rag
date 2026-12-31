@@ -1,4 +1,4 @@
-package io.github.seadmustafa.citedrag.ingestion;
+package io.github.seadmustafa.citedrag.models;
 
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
 import ai.onnxruntime.OnnxTensor;
@@ -39,7 +39,7 @@ public class LocalEmbedding implements EmbeddingModel {
   private final HuggingFaceTokenizer tokenizer;
   private final HuggingFaceTokenizer counter;
 
-  LocalEmbedding() throws IOException, OrtException {
+  public LocalEmbedding() throws IOException, OrtException {
     try (var options = new OrtSession.SessionOptions()) {
       // Half of the computer. Questions are answered by the same process.
       options.setIntraOpNumThreads(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
@@ -54,9 +54,11 @@ public class LocalEmbedding implements EmbeddingModel {
   }
 
   /** Without the two that mark the start and the end. */
-  int tokens(String text) { return text.isEmpty() ? 0 : counter.encode(text, false, false).getIds().length; }
+  public int tokens(String text) { return text.isEmpty() ? 0 : counter.encode(text, false, false).getIds().length; }
 
-  List<float[]> passages(List<String> texts) { return embed(texts.stream().map(t -> "passage: " + t).toList()); }
+  /** What a question is compared with. */
+  public float[] question(String text) { return embed(List.of("query: " + text)).getFirst(); }
+  public List<float[]> passages(List<String> texts) { return embed(texts.stream().map(t -> "passage: " + t).toList()); }
 
   @Override
   public List<float[]> embed(List<String> texts) {
@@ -113,7 +115,7 @@ public class LocalEmbedding implements EmbeddingModel {
   public int dimensions() { return DIMENSIONS; }
 
   @PreDestroy
-  void close() throws OrtException {
+  public void close() throws OrtException {
     session.close();
     tokenizer.close();
     counter.close();

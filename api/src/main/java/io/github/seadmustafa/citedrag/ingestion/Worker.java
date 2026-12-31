@@ -1,5 +1,6 @@
 package io.github.seadmustafa.citedrag.ingestion;
 
+import io.github.seadmustafa.citedrag.models.LocalEmbedding;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
