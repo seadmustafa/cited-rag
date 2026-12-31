@@ -21,6 +21,13 @@ const titles = (who) => ask(who, '/api/documents').body.map((d) => d.title);
 const ines = 'ines@halden.example', mira = 'mira@halden.example', leo = 'leo@brygga.example', sami = 'sami@cited-rag.example';
 const charter = 'Charter Agreement, MV Skarven';
 
+// At the first start, the demo documents are read in the background.
+for (let i = 0; i < 60; i++) {
+  const jobs = [mira, 'anja@brygga.example'].flatMap((who) => ask(who, '/api/admin/documents').body);
+  if (jobs.length >= 11 && jobs.every((d) => d.status === 'ready')) break;
+  await new Promise((done) => setTimeout(done, 1000));
+}
+
 check('Keycloak’s token is accepted, and our tables say who it is', (({ name, organisation, roles }) => ({ name, organisation, roles }))(ask(ines).body), { name: 'Ines Dahl', organisation: 'Halden Ferries', roles: [] });
 check('Leo sees his own organisation only', titles(leo), ['Dock Prices 2026', 'Yard Safety Rules']);
 check('The operator sees no document', titles(sami), []);
@@ -38,5 +45,28 @@ check('and Mira still cannot', titles(mira).includes(charter), false);
 check('Mira takes Ines out again', set('Ines Dahl', person('Ines Dahl').groupIds), 200);
 check('and the charter is closed', titles(ines).includes(charter), false);
 check('The auditor sees both changes', ask('jonas@halden.example', '/api/audit?kind=access&limit=2').body.map((e) => e.text), ['Removed Ines Dahl from Fleet office', 'Added Ines Dahl to Fleet office']);
+
+const file = (name) => `@${fileURLToPath(new URL(`../demo/${name}`, import.meta.url))}`;
+const tomas = 'tomas@halden.example';
+const upload = async (name, ...fields) => {
+  const { status, body } = ask(tomas, '/api/documents', 'POST', file(name), ...fields);
+  if (status !== 202) return { status: `${status}: ${body.detail}` };
+  for (let i = 0; i < 60; i++) {
+    const job = ask(tomas, `/api/jobs/${body.id}`).body;
+    if (['ready', 'failed'].includes(job.status)) return job;
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  return body;
+};
+const scan = await upload('trial/scan.pdf', `groupIds=${fleet}`);
+check('A scan is refused, with the reason', [scan.status, /text recognition/.test(scan.reason)], ['failed', true]);
+const added = await upload('trial/tricky.pdf', 'title=Trial', `groupIds=${fleet}`);
+check('Tomas adds a PDF', added.status, 'ready');
+const page = ask(tomas, `/api/documents/${added.documentId}/pages/2`);
+check('and its table is one passage with a place on the page', page.body?.passages?.map((p) => [p.text.includes('Pump') && p.text.includes('Hose'), p.boxes.length > 0]), [[true, true]]);
+check('Ines cannot open it', ask(ines, `/api/documents/${added.documentId}/pages/2`).status, 404);
+check('Tomas deletes it', ask(tomas, `/api/documents/${added.documentId}`, 'DELETE').status, 204);
+check('and it is gone', ask(tomas, `/api/documents/${added.documentId}/pages/2`).status, 404);
+
 check('Without a token there is no answer', (await fetch(`${process.env.API_URL ?? 'http://localhost:8080'}/api/me`)).status, 401);
 process.exit(failed ? 1 : 0);

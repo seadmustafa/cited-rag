@@ -14,7 +14,7 @@ public class Documents {
   public record Document(UUID id, String title, int version, int pages) {}
   /** What an administrator sees of a document they may not read. */
   public record Status(UUID id, String title, UUID ownerId, String status, String reason) {}
-  private record Owned(UUID orgId, UUID ownerId, String title) {}
+  public record Owned(UUID orgId, UUID ownerId, String title) {}
 
   private final Access access;
   private final JdbcClient db;
@@ -35,6 +35,27 @@ public class Documents {
       """).query(Document.class).list());
   }
 
+  /** May this person add a document that these groups can open? Belongs inside {@link Access#withActor}. */
+  public void checkNew(Actor actor, Set<UUID> groupIds) {
+    Rules.check(actor, new Command.Publish(null));
+    for (var id : groupIds) Group.find(db, id);
+  }
+  public Owned checkNewVersion(Actor actor, UUID documentId) {
+    // Without the role nothing about the document matters, and nothing is told about it.
+    Rules.check(actor, new Command.Publish(null));
+    var document = find(documentId);
+    Rules.check(actor, new Command.Publish(document.ownerId()));
+    return document;
+  }
+  public Owned checkDelete(Actor actor, UUID documentId) {
+    var document = find(documentId);
+    Rules.check(actor, new Command.Delete(document.ownerId()));
+    return document;
+  }
+  private Owned find(UUID id) {
+    return db.sql("select org_id, owner_id, title from document where id = ?").param(id).query(Owned.class).optional().orElseThrow(NotFound::new);
+  }
+
   public List<Status> all() {
     return access.withActor(actor -> {
       Rules.require(actor, Role.ADMIN, "Only an administrator can see the list of all documents.");
@@ -44,7 +65,7 @@ public class Documents {
 
   public void replaceGrants(UUID documentId, Set<UUID> groupIds) {
     access.withActor(actor -> {
-      var document = db.sql("select org_id, owner_id, title from document where id = ?").param(documentId).query(Owned.class).optional().orElseThrow(NotFound::new);
+      var document = find(documentId);
       Rules.check(actor, new Command.SetGrant(document.ownerId(), document.orgId(), document.orgId()));
       // One change at a time for each document, so that two of them cannot mix.
       db.sql("select pg_advisory_xact_lock(hashtextextended(?, 0))").param(documentId.toString()).query().singleRow();

@@ -13,9 +13,14 @@ services:
       DB_MIGRATIONS: classpath:db/migration,classpath:db/demo
       KEYCLOAK_ISSUER: http://localhost:8081/realms/cited-rag
       KEYCLOAK_KEYS: http://keycloak:8081/realms/cited-rag/protocol/openid-connect/certs
+      S3_ENDPOINT: http://files:7070
+      # The invented documents are uploaded once, at the first start.
+      DEMO_DOCUMENTS: /demo
+    volumes: ['./demo/files:/demo:ro']
     ports: ['127.0.0.1:8080:8080']
     depends_on:
       db: { condition: service_healthy }
+      files: { condition: service_started }
     healthcheck:
       test: ['CMD', 'bash', '-c', "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
       interval: 3s
@@ -35,6 +40,15 @@ services:
       interval: 3s
       timeout: 5s
       retries: 30
+  # The original files, behind the S3 interface. In production this can be any S3 service.
+  files:
+    image: versity/versitygw:v1.12.0
+    command: posix /data
+    environment:
+      ROOT_ACCESS_KEY: cited-rag
+      ROOT_SECRET_KEY: files-local-only
+    ports: ['127.0.0.1:7070:7070']
+    volumes: ['files:/data']
   keycloak:
     image: keycloak/keycloak:26.8.4
     command: start-dev --http-port=8081 --import-realm
@@ -56,3 +70,4 @@ services:
     ports: ['127.0.0.1:8025:8025']
 volumes:
   db:
+  files:

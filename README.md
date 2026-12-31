@@ -4,7 +4,7 @@ Ask a question about your documents. Every claim in the answer leads to the page
 
 ![A question is asked, pages light up as they are searched, and a yellow stroke joins the answer to its source page](docs/images/demo.gif)
 
-> **Status: phase 1 of 9, the foundation.** The API signs people in through Keycloak and enforces organisations, roles and groups in PostgreSQL. The interface is still a prototype that runs in the browser on its own invented data, and there is no language model yet. The plan is in [`docs/`](docs/README.md).
+> **Status: phase 2 of 9, reading documents.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. The interface is still a prototype that runs in the browser on its own invented data, and there is no language model yet. The plan is in [`docs/`](docs/README.md).
 
 ## What makes it different
 
@@ -56,9 +56,18 @@ node keycloak/ask-as.mjs leo@brygga.example /api/documents
 node keycloak/ask-as.mjs mira@halden.example /api/admin/documents
 ```
 
-Ines gets five documents. Leo, in the other organisation, gets two different ones. Mira, the administrator, gets the titles of all eight in her organisation, but `/api/documents` gives her only the three she may read.
+At the first start the invented documents in [`demo/files`](demo/files) are uploaded and read, which takes a few seconds. Then Ines gets five documents. Leo, in the other organisation, gets two different ones. Mira, the administrator, gets the titles of all eight in her organisation, but `/api/documents` gives her only the three she may read.
 
-`node keycloak/check.mjs` signs in as five people and checks that the walls hold.
+Add a document of your own. `groupIds` says who may open it, and Tomas's groups are in `/api/me`:
+
+```bash
+node keycloak/ask-as.mjs tomas@halden.example /api/me
+node keycloak/ask-as.mjs tomas@halden.example /api/documents POST @my.pdf groupIds=<group id>
+node keycloak/ask-as.mjs tomas@halden.example /api/jobs/<job id>
+node keycloak/ask-as.mjs tomas@halden.example /api/documents/<document id>/pages/1
+```
+
+`node keycloak/check.mjs` signs in as six people, adds and deletes a document, and checks that the walls hold.
 
 ### Work on the interface
 
@@ -98,7 +107,7 @@ cd api && ./mvnw verify   # needs Docker and Java 25
 cd web && npm test
 ```
 
-The API tests run on a real PostgreSQL. Some of them skip the application and send SQL that a bug could send, to show that [the database alone](docs/07-security.md#how-a-permission-is-enforced) keeps the rows apart.
+The API tests run on a real PostgreSQL and a real file store, with the real embedding model. Every demo file is read and compared with the text it was made from. Some of them skip the application and send SQL that a bug could send, to show that [the database alone](docs/07-security.md#how-a-permission-is-enforced) keeps the rows apart.
 
 In the web app, `npm test` checks retrieval, refusals, citations, research, follow-ups, version comparison, roles and the separation of organisations. `npm run build` writes the whole demo to one HTML file.
 
@@ -113,7 +122,9 @@ In the web app, `npm test` checks retrieval, refusals, citations, research, foll
 | The same screens in the interface | Work, in memory. Reloading the page resets them |
 | Research | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
 | Follow-ups | Rewritten by hand for eight. Others are joined to the question before |
-| Adding documents | Text and Markdown. No PDF yet |
+| API: uploading, versions, passages with positions, deletion | Real, for PDF, Word and Markdown. Scans are refused, because there is no text recognition |
+| Embeddings in the API | Real, from a local English model. Nothing searches them before phase 3 |
+| Adding documents in the interface | Text and Markdown only |
 | Cost | An estimate from list prices. Nothing is billed |
 | Sign-in with Docker | Real: Keycloak, passwords, sessions, invitations by e-mail |
 | Protection behind the sign-in | Real in the API. The interface still carries its invented documents in the page, so it protects nothing |
@@ -128,8 +139,8 @@ Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, Keyclo
 | Phase | Result |
 | --- | --- |
 | **0. Design** | Prototype, sign-in and plan, ready for review |
-| **1. Foundation** | Organisations, roles, row-level security, log, CI. Ready for review |
-| 2. Ingestion | PDF and DOCX files become passages with positions |
+| **1. Foundation** | Organisations, roles, row-level security, log, CI |
+| **2. Ingestion** | PDF and DOCX files become passages with positions. Ready for review |
 | 3. Retrieval | Hybrid search, re-ranking and the quality gate |
 | 4. Answers | Cited claims from the model, or a refusal |
 | 5. Research | Several searches for one question |

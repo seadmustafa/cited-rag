@@ -14,3 +14,5 @@ Each record says what was decided, what else was considered and what it costs.
 | [8](0008-roles-are-not-groups.md) | Roles say what you can do, groups say what you can read | Accepted |
 | [9](0009-keycloak-for-sign-in.md) | Keycloak signs people in, the application decides what they may do | Accepted |
 | [10](0010-follow-ups-see-questions-only.md) | A follow-up is rewritten from the reader's questions only | Proposed |
+| [11](0011-file-store.md) | Files go through the S3 interface, to a folder | Accepted |
+| [12](0012-local-embeddings.md) | Embeddings are computed locally, with an English model for now | Accepted, measured in phase 3 |

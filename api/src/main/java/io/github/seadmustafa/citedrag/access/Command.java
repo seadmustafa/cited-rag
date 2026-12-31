@@ -9,5 +9,8 @@ sealed interface Command {
   record SetRole(UUID personId, UUID personOrg, Set<Role> held, Role role, boolean on) implements Command {}
   record SetActive(UUID personId, UUID personOrg) implements Command {}
   record SetGrant(UUID ownerId, UUID documentOrg, UUID groupOrg) implements Command {}
+  /** {@code ownerId} is null for a new document. */
+  record Publish(UUID ownerId) implements Command {}
+  record Delete(UUID ownerId) implements Command {}
   record ChangeOrganisation() implements Command {}
 }

@@ -35,6 +35,12 @@ class RulesTest {
       Arguments.of("a person of another organisation", mira, new Command.SetGroup(INES, BRYGGA, BRYGGA), "This person"),
       Arguments.of("a group of another organisation", mira, new Command.SetGroup(INES, HALDEN, BRYGGA), "This group"),
       Arguments.of("opening a document to another organisation", tomas, new Command.SetGrant(tomas.id(), HALDEN, BRYGGA), "This group"),
+      Arguments.of("a reader adding a document", ines, new Command.Publish(null), "Only document owners"),
+      Arguments.of("an administrator adding a document", mira, new Command.Publish(null), "Only document owners"),
+      Arguments.of("an owner replacing somebody else’s document", tomas, new Command.Publish(INES), "Only the owner"),
+      Arguments.of("an owner deleting somebody else’s document", tomas, new Command.Delete(INES), "Only the owner"),
+      Arguments.of("an administrator deleting a document", mira, new Command.Delete(tomas.id()), "Only the owner"),
+      Arguments.of("deleting after losing the owner role", ines, new Command.Delete(INES), "Only the owner"),
       Arguments.of("an administrator changing an organisation", mira, new Command.ChangeOrganisation(), "Only the platform operator"));
   }
 
@@ -48,6 +54,9 @@ class RulesTest {
       Arguments.of("an administrator giving a role", mira, role(INES, Set.of(Role.OWNER), Role.AUDITOR, true)),
       Arguments.of("an administrator suspending somebody", mira, new Command.SetActive(INES, HALDEN)),
       Arguments.of("an owner opening their document", tomas, new Command.SetGrant(tomas.id(), HALDEN, HALDEN)),
+      Arguments.of("an owner adding a document", tomas, new Command.Publish(null)),
+      Arguments.of("an owner replacing their document", tomas, new Command.Publish(tomas.id())),
+      Arguments.of("an owner deleting their document", tomas, new Command.Delete(tomas.id())),
       Arguments.of("the operator changing an organisation", sami, new Command.ChangeOrganisation()));
   }
 

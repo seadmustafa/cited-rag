@@ -114,7 +114,7 @@ flowchart TB
 | `audit` | `record(kind, text)`, `visible(…)` | Storage. There is no update or delete |
 | `usage` | `reserve(org, tokens)`, `settle(actual)` | Counting, prices, monthly reset |
 | `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
-| `ingestion` | `submit(file, grants)`, job status | Parsers, splitting rules, embedding batches |
+| `ingestion` | `Uploads`, `Library`: submit a file, follow the job, read a page, delete | Parsers, splitting rules, embeddings, file store, worker |
 | `retrieval` | `retrieve(question)` returning a `Trace` | SQL, fusion, re-ranker |
 | `answer` | `ask(question)` returning a stream of events | Prompt, model, citation mapping |
 | `evaluation` | `run(set, settings)`, `gate(result)` | Metrics, reports, the review queue |
@@ -225,6 +225,37 @@ sequenceDiagram
 
 The two searches are drawn side by side because neither needs the other. They share one transaction, and therefore one connection, so the reader setting covers both. In practice that is one SQL statement with two common table expressions.
 
+## From an upload to a page
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant A as API
+  participant F as File store
+  participant D as PostgreSQL
+  participant W as Worker, same process
+  O->>A: POST /api/documents
+  A->>A: mayDo? Type by content, size, same file already here?
+  A->>F: Original file
+  A->>D: Job, with everything the document will need
+  A-->>O: 202 and the job
+  W->>D: Take the oldest job
+  W->>F: Read the file
+  W->>W: Parse, split, flag, embed. No transaction is open
+  alt all of it worked
+    W->>D: Document, version, pages, passages, grants and log entry, one transaction
+  else it cannot be read
+    W->>D: Reason in the job, file marked for removal
+  end
+  O->>A: GET /api/jobs/{id}
+  A-->>O: ready, or failed with the reason
+```
+
+Nothing is written about a document before all of it is ready, so there is no half document to hide or clean up. If the worker stops in the middle, the job is taken again after 15 minutes. Trouble with the store or the database is tried three times. A file that cannot be read is not.
+
+The worker signs in to the database with its own role, `app_ingest`. It sees one organisation at a time and no people.
+
 ## A research question
 
 ```mermaid
@@ -275,7 +306,9 @@ sequenceDiagram
 | --- | --- | --- |
 | Backend | Java 25, Spring Boot 4.2, Spring AI 2.1 | The stack this project is meant to show. Spring AI 2.1 [is built on Boot 4.2](https://spring.io/blog/2026/11/20/spring-ai-2-1-0-GA-available-now/) |
 | Database | PostgreSQL with pgvector 0.8 or later | Vectors, words and permissions in one transaction. See [ADR 1](adr/0001-one-database.md) |
-| Embeddings | `multilingual-e5-small`, ONNX, 384 dimensions | Runs locally, so documents are not sent out to be indexed. Leaves room for documents in other languages |
+| Embeddings | `e5-small-v2`, ONNX, 384 dimensions | Runs locally, so documents are not sent out to be indexed. English only. See [ADR 12](adr/0012-local-embeddings.md) |
+| File store | Versity S3 Gateway on a folder | The S3 interface in one small container. Any S3 service can replace it. See [ADR 11](adr/0011-file-store.md) |
+| Reading files | PDFBox, Apache POI, commonmark | Give positions, styles and structure. No service needed |
 | Re-ranker | Decided by test in phase 3 | See [ADR 4](adr/0004-reranker-by-measurement.md) |
 | Answers | Claude, with citations turned on | The API returns [valid pointers to the given documents](https://platform.claude.com/docs/en/build-with-claude/citations). See [ADR 3](adr/0003-api-citations.md) |
 | Sign-in | Keycloak 26.8, one realm with organisations | Passwords, resets, invitations and later single sign-on, without writing them. See [ADR 9](adr/0009-keycloak-for-sign-in.md) |
@@ -283,9 +316,7 @@ sequenceDiagram
 | Contract | OpenAPI 3.1 | [Draft](api/openapi.yaml), used to generate the web client's types |
 | Tests | JUnit, Testcontainers, Vitest, Playwright | Permission rules need a real PostgreSQL, not a mock |
 
-Versions were the latest stable ones on 31 December 2026, when phase 1 was built: Spring Boot 4.2.1, Spring Modulith 2.2.0, PostgreSQL 18. Spring AI arrives with phase 2.
-
-**The file store is open again.** The first plan named MinIO, whose open-source edition has [reached its end of life](https://www.docker.com/blog/minio-end-of-life-how-to-stay-patched-and-audit-ready-with-docker-els/). Phase 2 is the first to store a file, and chooses an S3-compatible replacement.
+Versions were the latest stable ones on 31 December 2026, when phase 1 was built: Spring Boot 4.2.1, Spring Modulith 2.2.0, PostgreSQL 18. Phase 2 added Spring AI 2.1.1, of which only the embedding interface is used so far.
 
 **What Spring AI does not cover.** Its documentation lists [one document joiner, which concatenates](https://docs.spring.io/spring-ai/reference/rag/modules.html), and no keyword or hybrid retriever. So this project writes its own `DocumentRetriever` in SQL and its own fusion step, behind Spring AI's interfaces.
 
@@ -295,7 +326,7 @@ Versions were the latest stable ones on 31 December 2026, when phase 1 was built
 flowchart LR
   subgraph local["Laptop: docker compose up"]
     l1[Web] --> l2[API] --> l3[(PostgreSQL)]
-    l2 --> l4[("File store<br/>(phase 2)")]
+    l2 --> l4[("File store")]
     l1 --> l5[Keycloak] --> l6["Mail catcher"]
   end
   subgraph demo[Public demo]
@@ -321,6 +352,8 @@ The public demo holds only the invented documents, limits questions per visitor 
 | Claude API slow or down | Time out, then send the best passages as quotes and say why |
 | Model cites nothing | Treated as a refusal, never shown as an answer |
 | Local re-ranker fails | Continue with the merged order and record it in the trace |
+| File store down | Uploads get `503`. Reading pages continues, because passages are in the database. Deletions wait and are tried again |
+| A file cannot be read | The job says why. No row and no file stays behind |
 | Database down | Error with a retry. No cached answers, because a cache could outlive a permission |
 | Keycloak down | People already signed in continue until their token expires, at most five minutes. Nobody new gets in |
 | Rewriting a follow-up fails | Search for the reader's own words, and show that |

@@ -35,6 +35,9 @@ final class Rules {
         if (!actor.has(Role.OWNER) || !actor.id().equals(c.ownerId())) yield "Only the owner of a document decides which groups can open it.";
         yield Objects.equals(c.groupOrg(), c.documentOrg()) ? null : "This group belongs to another organisation.";
       }
+      case Command.Publish c -> !actor.has(Role.OWNER) ? "Only document owners can add documents."
+        : c.ownerId() == null || actor.id().equals(c.ownerId()) ? null : "Only the owner can add a new version.";
+      case Command.Delete c -> actor.has(Role.OWNER) && actor.id().equals(c.ownerId()) ? null : "Only the owner can delete a document.";
       case Command.ChangeOrganisation _ -> actor.has(Role.OPERATOR) ? null : "Only the platform operator manages organisations.";
     });
   }

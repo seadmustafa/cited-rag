@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -52,7 +53,7 @@ class RowSecurityTest extends Harbour {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"organisation", "app_user", "user_role", "reader_group", "group_member", "document", "document_version", "page", "passage", "passage_box", "document_grant", "admin_document", "platform_organisation", "visible_log"})
+  @ValueSource(strings = {"organisation", "app_user", "user_role", "reader_group", "group_member", "document", "document_version", "page", "passage", "passage_box", "document_grant", "ingestion_job", "admin_document", "platform_organisation", "visible_log"})
   void withoutAPersonThereIsNothing(String table) {
     assertThat(count(table)).isZero();
     assertThat(as(null, "halden", () -> count(table))).as("only an organisation").isZero();
@@ -84,7 +85,18 @@ class RowSecurityTest extends Harbour {
     assertThat(owner.sql("""
       select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
         and has_function_privilege('app_reader', p.oid, 'execute') order by 1
-      """).query(String.class).list()).containsExactly("app_active", "app_has_role", "app_owns", "audit_record", "sign_in_create", "sign_in_find", "sign_in_link");
+      """).query(String.class).list()).containsExactly("app_active", "app_document_people", "app_has_role", "app_owns", "audit_record", "sign_in_create", "sign_in_find", "sign_in_link");
+  }
+
+  @Test
+  void theWorkerSeesOneOrganisationAndNoPeople() {
+    var worker = JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(ownerUrl(), "app_ingest", "ingest-local-only", true));
+    assertThat(worker.sql("select count(*) from document").query(Integer.class).single()).isZero();
+    worker.sql("select set_config('app.org_id', ?, false)").param(id("brygga").toString()).query().singleRow();
+    assertThat(worker.sql("select count(*) from document").query(Integer.class).single()).isEqualTo(3);
+    for (var sql : List.of("select * from app_user", "select * from group_member", "delete from document", "update document set owner_id = owner_id", "insert into group_member values (null, null, null)"))
+      assertThatThrownBy(() -> worker.sql(sql).update()).as(sql).hasMessageContaining("permission denied");
+    assertThatThrownBy(() -> worker.sql("insert into document (org_id, owner_id, title) values (?, ?, 'x')").params(id("halden"), id("ines")).update()).hasMessageContaining("row-level security");
   }
 
   // ---- T2: a reused connection

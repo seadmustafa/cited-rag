@@ -3,15 +3,18 @@
  * Signs in as a demo person, the way a browser does, and asks the API something.
  *   node keycloak/ask-as.mjs ines@halden.example /api/documents
  *   node keycloak/ask-as.mjs mira@halden.example /api/admin/people/<id> PATCH '{"status":"suspended"}'
+ *   node keycloak/ask-as.mjs tomas@halden.example /api/documents POST @my.pdf groupIds=<id>
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 
 const keycloak = process.env.KEYCLOAK_URL ?? 'http://localhost:8081';
 const api = process.env.API_URL ?? 'http://localhost:8080';
 const app = 'http://localhost:5173/';
-const [email, path = '/api/me', method = 'GET', body] = process.argv.slice(2);
+const [email, path = '/api/me', method = 'GET', body, ...fields] = process.argv.slice(2);
 if (!email) {
-  console.error('Usage: node keycloak/ask-as.mjs <e-mail> [path] [method] [json]');
+  console.error('Usage: node keycloak/ask-as.mjs <e-mail> [path] [method] [json, or @file name=value ...]');
   process.exit(1);
 }
 
@@ -53,7 +56,14 @@ async function signIn() {
 
 try {
   const token = await signIn();
-  const response = await fetch(api + path, { method, body, headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) } });
+  let content = body;
+  if (body?.startsWith('@')) {
+    content = new FormData();
+    content.append('file', new Blob([readFileSync(body.slice(1))]), basename(body));
+    for (const f of fields) content.append(f.slice(0, f.indexOf('=')), f.slice(f.indexOf('=') + 1));
+  }
+  const json = typeof content === 'string' && { 'Content-Type': 'application/json' };
+  const response = await fetch(api + path, { method, body: content, headers: { Authorization: `Bearer ${token}`, ...json } });
   const text = await response.text();
   console.log(response.status, response.statusText);
   if (text) console.log(JSON.stringify(JSON.parse(text), null, 2));
