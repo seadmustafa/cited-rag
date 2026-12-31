@@ -32,8 +32,17 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 /**
  * The whole application on a real PostgreSQL, with the invented organisations of the demo and signed
@@ -45,7 +54,10 @@ public abstract class Harbour {
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg18").asCompatibleSubstituteFor("postgres"));
   static final RSAKey KEY = key();
   static final HttpServer KEYS = publish(KEY);
-  static { POSTGRES.start(); }
+  static final GenericContainer<?> FILES = new GenericContainer<>("versity/versitygw:v1.12.0").withEnv("ROOT_ACCESS_KEY", "cited-rag").withEnv("ROOT_SECRET_KEY", "files-local-only")
+    .withCommand("posix", "/tmp").withExposedPorts(7070);
+  static { Startables.deepStart(POSTGRES, FILES).join(); }
+  private static S3Client store;
 
   @DynamicPropertySource
   static void settings(DynamicPropertyRegistry to) {
@@ -54,6 +66,7 @@ public abstract class Harbour {
     to.add("spring.flyway.user", POSTGRES::getUsername);
     to.add("spring.flyway.password", POSTGRES::getPassword);
     to.add("spring.flyway.locations", () -> "classpath:db/migration,classpath:db/demo");
+    to.add("cited-rag.files.endpoint", Harbour::storeAddress);
     to.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> ISSUER);
     to.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> "http://localhost:" + KEYS.getAddress().getPort() + "/");
   }
@@ -66,11 +79,14 @@ public abstract class Harbour {
   private static final DriverManagerDataSource OWNER = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
   protected static final JdbcClient owner = JdbcClient.create(OWNER);
 
+  protected static String ownerUrl() { return POSTGRES.getJdbcUrl(); }
+
   @BeforeEach
   void startAfresh() {
     owner.sql("truncate organisation cascade").update();
     owner.sql("truncate app_user cascade").update();
-    new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo.sql")).execute(OWNER);
+    owner.sql("delete from file_removal").update();
+    new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo.sql"), new ClassPathResource("documents.sql")).execute(OWNER);
     // One passage on every page, so that there is text to leak.
     owner.sql("""
       insert into passage (org_id, document_id, page_id, position, body, kind, embedding)
@@ -85,6 +101,23 @@ public abstract class Harbour {
       var hex = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(name.getBytes(StandardCharsets.UTF_8)));
       return UUID.fromString(hex.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
     } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+  }
+
+  // ---- the file store, seen from behind
+
+  private static String storeAddress() { return "http://" + FILES.getHost() + ":" + FILES.getMappedPort(7070); }
+  private static S3Client store() {
+    if (store == null) store = S3Client.builder().endpointOverride(java.net.URI.create(storeAddress())).region(Region.US_EAST_1).forcePathStyle(true)
+      .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("cited-rag", "files-local-only"))).build();
+    return store;
+  }
+  protected boolean stored(String key) {
+    try { store().headObject(b -> b.bucket("cited-rag").key(key)); return true; } catch (NoSuchKeyException e) { return false; }
+  }
+  protected String put(String content) {
+    try { store().createBucket(b -> b.bucket("cited-rag")); } catch (BucketAlreadyOwnedByYouException _) { }
+    store().putObject(b -> b.bucket("cited-rag").key("test"), RequestBody.fromString(content));
+    return "test";
   }
 
   // ---- requests

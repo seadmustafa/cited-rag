@@ -12,6 +12,7 @@ spring:
     locations: ${DB_MIGRATIONS:classpath:db/migration}
     placeholders:
       reader_password: ${DB_READER_PASSWORD:reader-local-only}
+      ingest_password: ${DB_INGEST_PASSWORD:ingest-local-only}
     # Turning the demo data off later must not stop the start.
     ignore-migration-patterns: ['repeatable:missing']
   security.oauth2.resourceserver.jwt:
@@ -20,9 +21,29 @@ spring:
     jwk-set-uri: ${KEYCLOAK_KEYS:http://localhost:8081/realms/cited-rag/protocol/openid-connect/certs}
     audiences: cited-rag-api
   mvc.problemdetails.enabled: true
+  servlet.multipart:
+    max-file-size: 20MB
+    max-request-size: 21MB
   jackson.default-property-inclusion: non_null
+cited-rag:
+  ingestion:
+    # Signs in as a role of its own, which can write documents and nothing else.
+    database-user: app_ingest
+    database-password: ${DB_INGEST_PASSWORD:ingest-local-only}
+    max-pages: 500
+    max-time: 60s
+    # A folder with documents.json. Empty means no demo documents.
+    demo: ${DEMO_DOCUMENTS:}
+  files:
+    endpoint: ${S3_ENDPOINT:http://localhost:7070}
+    region: ${S3_REGION:us-east-1}
+    bucket: ${S3_BUCKET:cited-rag}
+    access-key: ${S3_ACCESS_KEY:cited-rag}
+    secret-key: ${S3_SECRET_KEY:files-local-only}
 management:
   endpoints.web.exposure.include: health
   endpoint.health.probes.enabled: true
 server:
   shutdown: graceful
+  # Reads a file that is too large to its end, so that the browser gets the answer and not a broken connection.
+  tomcat.max-swallow-size: 40MB

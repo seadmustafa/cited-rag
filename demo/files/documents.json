@@ -1,0 +1,139 @@
+[
+  {
+    "id": "handbook",
+    "org": "halden",
+    "title": "Crew Handbook",
+    "owner": "elin",
+    "groups": [
+      "staff"
+    ],
+    "files": [
+      "handbook.docx"
+    ]
+  },
+  {
+    "id": "manual",
+    "org": "halden",
+    "title": "MV Skarven Technical Manual",
+    "owner": "tomas",
+    "groups": [
+      "crew",
+      "fleet"
+    ],
+    "files": [
+      "manual-v1.pdf",
+      "manual-v2.pdf"
+    ]
+  },
+  {
+    "id": "policy",
+    "org": "halden",
+    "title": "Passenger Rights Policy",
+    "owner": "elin",
+    "groups": [
+      "staff"
+    ],
+    "files": [
+      "policy.pdf"
+    ]
+  },
+  {
+    "id": "charter",
+    "org": "halden",
+    "title": "Charter Agreement, MV Skarven",
+    "owner": "tomas",
+    "groups": [
+      "fleet",
+      "legal"
+    ],
+    "files": [
+      "charter.pdf"
+    ]
+  },
+  {
+    "id": "incident",
+    "org": "halden",
+    "title": "Incident Report 25-014",
+    "owner": "tomas",
+    "groups": [
+      "staff"
+    ],
+    "files": [
+      "incident.pdf"
+    ]
+  },
+  {
+    "id": "email",
+    "org": "halden",
+    "title": "E-mail from Brannvik Fire Systems",
+    "owner": "tomas",
+    "groups": [
+      "crew",
+      "fleet"
+    ],
+    "files": [
+      "email.pdf"
+    ]
+  },
+  {
+    "id": "minutes",
+    "org": "halden",
+    "title": "Board Minutes, October 2025",
+    "owner": "ruth",
+    "groups": [
+      "legal"
+    ],
+    "files": [
+      "minutes.docx"
+    ]
+  },
+  {
+    "id": "pay",
+    "org": "halden",
+    "title": "Pay Bands 2026",
+    "owner": "elin",
+    "groups": [
+      "fleet",
+      "hr"
+    ],
+    "files": [
+      "pay.pdf"
+    ]
+  },
+  {
+    "id": "yard",
+    "org": "brygga",
+    "title": "Yard Safety Rules",
+    "owner": "anja",
+    "groups": [
+      "b-staff"
+    ],
+    "files": [
+      "yard.md"
+    ]
+  },
+  {
+    "id": "prices",
+    "org": "brygga",
+    "title": "Dock Prices 2026",
+    "owner": "anja",
+    "groups": [
+      "b-staff"
+    ],
+    "files": [
+      "prices.pdf"
+    ]
+  },
+  {
+    "id": "offers",
+    "org": "brygga",
+    "title": "Customer Offers, Confidential",
+    "owner": "anja",
+    "groups": [
+      "b-sales"
+    ],
+    "files": [
+      "offers.pdf"
+    ]
+  }
+]

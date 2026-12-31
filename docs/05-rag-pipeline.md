@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   up([Upload]) --> check{"Known file?<br/>same sha256"}
-  check -- yes --> stop([Nothing to do])
+  check -- yes --> stop([Refused, 409])
   check -- no --> parse["<b>Parse</b><br/>text, boxes, headings,<br/>tables, page numbers"]
   parse --> split["<b>Split</b><br/>by heading, then paragraph.<br/>Tables stay whole"]
   split --> flag["<b>Flag</b><br/>instruction-like text"]
@@ -22,6 +22,18 @@ flowchart LR
 
 A version goes live only when every passage is stored. Readers never search half a document.
 
+Built in phase 2, in the module [`ingestion`](../api/src/main/java/io/github/seadmustafa/citedrag/ingestion).
+
+### Reading a file
+
+| File | How | Limits |
+| --- | --- | --- |
+| PDF | Letters with their positions become lines, columns, paragraphs, tables and headings. Size and weight of the letters decide what is a heading. Words divided at the end of a line are joined. Text across the page, such as a stamp, is left out | Scans are refused. Tables are found by their gaps, so a table with merged cells can come out as text |
+| Word | Styles, numbering and tables as Word stores them, without tracked deletions. Pages follow Word's own notes of where they ended | Headers, footers and footnotes are not read. The page layout is ours, not Word's |
+| Markdown | Its structure | No pages of its own, so ours |
+
+A file may have 20 MB and 500 pages, and reading it may take 60 seconds. All three are settings.
+
 ### Splitting rules
 
 | Rule | Reason |
@@ -33,6 +45,12 @@ A version goes live only when every passage is stored. Readers never search half
 | Split an oversized table by rows and repeat the header | Same reason |
 | Add the heading path to the text that is embedded | "5. Fuel" says more than the paragraph alone |
 | No overlap | Overlap makes two passages compete for one citation. Revisit if tests show lost context |
+
+The size counts tokens of the embedding model itself. A short section stays short: two topics in one passage would be worse than a passage under 80 tokens.
+
+### Embedding
+
+The model is `e5-small-v2`. It was trained with a word in front of each text, so passages start with `passage: ` and questions with `query: `. Every vector has length 1. The version of a document stores the name of the model, so a change of model shows what has to be computed again. The choice is explained in [ADR 12](adr/0012-local-embeddings.md).
 
 ## From a follow-up to a question
 

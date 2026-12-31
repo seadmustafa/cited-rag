@@ -21,7 +21,8 @@ erDiagram
   DOCUMENT ||--o{ DOCUMENT_GRANT : "is opened by"
   DOCUMENT ||--|{ DOCUMENT_VERSION : has
   DOCUMENT_VERSION ||--|{ PAGE : has
-  DOCUMENT_VERSION ||--o| INGESTION_JOB : "created by"
+  APP_USER ||--o{ INGESTION_JOB : uploads
+  INGESTION_JOB |o..o| DOCUMENT_VERSION : "becomes"
   PAGE ||--|{ PASSAGE : has
   PASSAGE ||--|{ PASSAGE_BOX : "is drawn at"
   APP_USER ||--o{ QUESTION_RUN : asks
@@ -96,8 +97,24 @@ erDiagram
     uuid document_id FK
     int number
     text sha256
+    text file_name
+    text media_type
     text storage_key
-    text status "processing, ready, failed"
+    text reading_key "a PDF we made, for files without pages"
+    text embedding_model
+  }
+  INGESTION_JOB {
+    uuid id PK
+    uuid owner_id FK
+    uuid document_id "reserved until the document exists"
+    text status "waiting, processing, ready, failed"
+    text reason
+    uuid[] group_ids
+    int attempts
+  }
+  FILE_REMOVAL {
+    text storage_key PK
+    int attempts
   }
   PAGE {
     uuid id PK
@@ -156,10 +173,12 @@ erDiagram
 
 The diagram leaves out `org_id` where it can be reached through a parent. In the database every table below has it, so each policy is a plain comparison.
 
-Five choices to notice:
+Seven choices to notice:
 
 - **`PASSAGE_BOX`** stores where a passage sits on its page. The yellow stroke needs a place to land, so position is saved during ingestion, not guessed later.
 - **`DOCUMENT_VERSION`** means a new upload never breaks an old citation. Search uses the current version. Old claims keep pointing to the version they came from.
+- **`INGESTION_JOB`** carries everything about an upload until all of it is ready. A version has no status, because an unfinished one does not exist.
+- **`reading_key`** is for Word and Markdown, which have no fixed pages. We set such a file as a PDF, so its passages have a place like any other.
 - **`TEST_QUESTION`** points at a passage of one version. When that version is replaced, the question returns to review instead of silently passing or failing.
 - **`subject`** joins a person to their Keycloak account. The e-mail is used once, to match an accepted invitation, because an e-mail can later change hands. Roles and groups are never copied from a token after that.
 - **`config_hash`** ties each answer to the exact prompt, models and settings that produced it.
@@ -243,12 +262,13 @@ A *restrictive* policy must hold in addition to the others. Adding a generous po
 
 **Changes have policies too.** Only an administrator can add a role or a membership, and never to themselves. Only the owner of a document can grant it. The same rules exist in Java, where they can explain a refusal. The database holds if that check is ever forgotten. Administrator and auditor are kept apart by a unique index.
 
-### Four database roles
+### Five database roles
 
 | Role | Can | Used by |
 | --- | --- | --- |
 | Owner of the tables | Everything | Migrations, at start |
 | `app_reader` | What the policies allow. Owns nothing, cannot bypass them | The API, for every request |
+| `app_ingest` | Write documents and passages in the organisation of its job. Cannot see people, change grants or delete a document | The worker |
 | `app_definer` | Look past row security. Nobody can sign in as it | A few functions and views with a fixed, narrow answer |
 | `app_log` | Add a log entry, and nothing else. Nobody can sign in as it | One function, `audit_record` |
 
@@ -262,7 +282,7 @@ A log entry takes its author from the transaction, so no caller can write somebo
 
 **What this does not stop.** The API tells the database who is asking. Code that runs inside the API can name another person, so the settings protect against forgotten filters and wrong queries, not against someone who controls the API.
 
-`page`, `passage_box` and `document_version` follow the same pattern. `question_run`, `run_hit` and `claim` will, when their phases add them. Ingestion will use a separate role with write access.
+`page`, `passage_box` and `document_version` follow the same pattern. `question_run`, `run_hit` and `claim` will, when their phases add them.
 
 ## How long things are kept
 
@@ -283,6 +303,8 @@ One transaction removes the document, its versions, pages, passages and grants, 
 
 - claims that used it lose their text and keep the title, page and version, so an old question still shows that it had a source;
 - test questions that expected one of its passages return to review;
-- the original files are marked for removal, and a job deletes them. If it fails, it tries again.
+- the original files are marked for removal in `file_removal`, and the worker deletes them within seconds. If it fails, it tries again.
+
+Uploads of the document leave the job list too. The first two points come with the tables for claims and test questions, in phases 3 and 4.
 
 Backups still hold the document until they expire. The interface does not promise more than that.

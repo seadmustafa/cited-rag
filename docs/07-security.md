@@ -77,7 +77,7 @@ Keycloak checks who someone is. The application never sees a password. The choic
 | Read the log | | | all | without question text | platform events |
 | Create organisations, set limits | | | | | yes |
 
-No column reads everything. The prototype implements this table in [`web/src/access.ts`](../web/src/access.ts). On the server, the rules for people, grants and organisations are in [`Rules.java`](../api/src/main/java/io/github/seadmustafa/citedrag/access/Rules.java) and again as [policies in the database](04-data-model.md#permissions-in-the-database).
+No column reads everything. The prototype implements this table in [`web/src/access.ts`](../web/src/access.ts). On the server, the rules for people, documents, grants and organisations are in [`Rules.java`](../api/src/main/java/io/github/seadmustafa/citedrag/access/Rules.java) and again as [policies in the database](04-data-model.md#permissions-in-the-database).
 
 ```mermaid
 flowchart LR
@@ -117,6 +117,10 @@ Filtering after ranking would also hide the text, but it leaks in other ways: fe
 ## Threats
 
 **Tested since phase 1:** T1, T2, T13, T14, T19, and the parts of T3 and T11 that need no search. The tests are [`RowSecurityTest`](../api/src/test/java/io/github/seadmustafa/citedrag/RowSecurityTest.java), [`PermissionsTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/PermissionsTest.java) and [`SignInTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/SignInTest.java).
+
+**Tested since phase 2:** the first half of T6, the flag of T4, and T22 for every table that exists. The tests are [`ParsersTest`](../api/src/test/java/io/github/seadmustafa/citedrag/ingestion/ParsersTest.java), [`SplitterTest`](../api/src/test/java/io/github/seadmustafa/citedrag/ingestion/SplitterTest.java) and [`IngestionTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/IngestionTest.java).
+
+**Not yet true for T6:** the parsers run inside the API, in their own thread with a time limit, but not in a separate process without network. A file that uses up the memory would stop the API. Phase 8 moves the worker into its own container.
 
 | ID | Threat | Defence | Proof |
 | --- | --- | --- | --- |

@@ -4,6 +4,8 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 **Working since phase 1:** `/api/me`, `GET /api/documents`, `PUT /api/documents/{id}/grants`, `GET` and `PATCH` under `/api/admin/people`, `GET /api/admin/documents`, `/api/audit`, and `GET` and `PATCH` under `/api/platform/organisations`. The others arrive with their phases.
 
+**Working since phase 2:** `POST /api/documents`, `/api/jobs/{id}`, `DELETE /api/documents/{id}`, and `pages`, `versions`, `file` and `impact` under it. In `impact`, `testQuestions` is always 0 before phase 3.
+
 ## Endpoints
 
 | Method and path | Purpose | Role |
@@ -17,8 +19,8 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 | `GET /api/documents/{id}/pages/{number}` | Page size and passages with positions | Reader with access |
 | `GET /api/documents/{id}/versions` | Its versions | Reader with access |
 | `GET /api/documents/{id}/changes` | Two versions compared, passage by passage | Reader with access |
-| `GET /api/documents/{id}/file` | Original file | Reader with access |
-| `POST /api/documents` | Upload a document or a version. Returns a job | Owner |
+| `GET /api/documents/{id}/file` | Original file of the current version, or with `readingCopy=true` the PDF its positions belong to. Always a download | Reader with access |
+| `POST /api/documents` | Upload a document with its groups, or a new version with `documentId`, which keeps the groups. Returns a job | Owner |
 | `GET /api/jobs/{id}` | Ingestion progress, with the reason for a failure | Owner |
 | `PUT /api/documents/{id}/grants` | Replace the list of groups with access | Its owner |
 | `GET /api/documents/{id}/impact` | What deleting it would affect, in numbers | Its owner |
@@ -128,15 +130,15 @@ Errors use the standard problem format (RFC 9457).
 
 | Status | When |
 | --- | --- |
-| `400` | Question empty or over 300 characters |
+| `400` | Question empty or over 300 characters. An empty file, or a new document without a group |
 | `401` | No valid token. The client starts a new sign-in |
 | `402` | The organisation has reached its limit and quoting is turned off |
 | `403` | A role is missing, or a rule forbids it, such as changing your own access. The reason is in `detail` |
 | `404` | Not there, or not yours to see |
-| `409` | The same file is already being processed |
+| `409` | You already have this file, or it is being processed |
 | `422` | Settings that fail the gate, with the results |
 | `413`, `415` | File too large, or a type that is not supported |
 | `429` | Too many questions. Includes `Retry-After` |
-| `503` | Database unavailable |
+| `503` | Database or file store unavailable |
 
 A failing model is not an error status. The stream has already started, and the reader gets quoted passages instead.

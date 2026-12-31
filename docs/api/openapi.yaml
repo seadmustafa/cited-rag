@@ -98,21 +98,26 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file, groupIds]
+              required: [file]
               properties:
                 file: { type: string, contentMediaType: application/octet-stream }
-                documentId: { type: string, format: uuid, description: Set to add a version }
-                groupIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
+                documentId: { type: string, format: uuid, description: Set to add a version. It keeps the title and the groups }
+                title: { type: string, maxLength: 200, description: Defaults to the name of the file }
+                groupIds: { type: array, description: Required for a new document, items: { type: string, format: uuid } }
       responses:
         '202':
           description: Accepted for processing
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '415': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/documents/{id}/pages/{number}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -189,11 +194,13 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /api/documents/{id}/file:
-    parameters: [{ $ref: '#/components/parameters/Id' }]
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: readingCopy, in: query, description: The PDF that the positions belong to. The same as the original for a PDF, schema: { type: boolean, default: false } }
     get:
       tags: [Documents]
       operationId: getFile
-      summary: The original file
+      summary: The original file of the current version, as a download
       responses:
         '200':
           description: File
@@ -201,6 +208,7 @@ paths:
             application/octet-stream: {}
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/documents/{id}/grants:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
