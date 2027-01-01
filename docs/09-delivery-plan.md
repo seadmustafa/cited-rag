@@ -153,7 +153,7 @@ The interface does not show any of this before phase 6.
 
 **State: built, and waiting for its measurement.** All ten tasks have their code and tests. The line above cannot be ticked yet:
 
-- **No real answer has been measured.** It takes a paid key, [one secret and one click](../evaluation/README.md#answers-from-the-real-model), and about two dollars.
+- **No real answer has been measured.** It takes a paid key, [one secret and one click](../evaluation/README.md#answers-from-the-real-model), and about three dollars.
 - **The 100 labels were made by Claude.** Task 4.6 asks for a hand. A person should go through them.
 - **Spring AI is not used for answers.** It loses which sentence a citation belongs to. [ADR 3](adr/0003-api-citations.md) has the finding.
 - **Rewriting follow-ups may not pay.** The reader's own words already find [almost as much](08-evaluation.md#follow-ups).
@@ -170,6 +170,11 @@ The interface does not show any of this before phase 6.
 | 5.6 | Attack documents in research mode | 1 | 5.2 |
 
 **Done when** coverage is clearly better than one search on held-out questions, every unanswered part is shown as a gap, and no run passes six steps.
+
+**State: built, and the decision of task 5.5 is open.** No run passes six steps, and every planned step stays visible. The other two conditions need the real model, and the first may fail:
+
+- **One search already reaches every passage on the held-out questions.** So research cannot reach more there. [The comparison](08-evaluation.md#research) says what it can still be good for.
+- **If the run with the real model shows no clear gain**, the simpler option is one search that keeps 12 passages. Then research would have to earn its place by showing gaps alone, or go.
 
 ### Phase 6. Reader interface
 

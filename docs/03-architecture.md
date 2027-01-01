@@ -90,6 +90,7 @@ flowchart TB
   http --> research
   http --> answer
   research --> answer
+  research --> retrieval
   http --> ingest
   http --> access
   http --> audit
@@ -118,7 +119,7 @@ flowchart TB
 | `access` | `Actor`, `withActor(work)`, people, documents and organisations | How a person's organisation and groups reach the database session |
 | `audit` | `record(kind, text, result, sources)`, `visible(…)` | Storage. There is no update or delete |
 | `usage` | `reserve(model, atMost)`, `settle(reservation, used)` | Counting, prices, the month, reservations that were never settled |
-| `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
+| `research` | `Research`, a course for `ask(question, follows, course)` | Planner, rule for references, step limit |
 | `ingestion` | `Uploads`, `Library`: submit a file, follow the job, read a page, delete | Parsers, splitting rules, embeddings, file store, worker |
 | `models` | `question(text)`, `passages(texts)`, `scores(question, passages)` | Model files, tokenizer, batches |
 | `retrieval` | `retrieve(question)` returning a `Trace` | SQL, fusion, re-ranker |
@@ -272,21 +273,22 @@ sequenceDiagram
   participant P as Planner
   participant S as Search and answer
   R->>A: Question, research on
-  A->>A: Reserve cost for six steps
   A->>P: Question only, no documents
   P-->>A: Two to four smaller questions
   A-->>R: event: steps
   loop each step, at most six
+    A->>A: Set aside the cost of this step
     A->>S: One smaller question, same reader
     S-->>A: Cited claims, or nothing
     A->>A: Clause refers to another clause? Add a step
     A-->>R: events: steps, claim
   end
-  A->>A: Release the cost not used
-  A-->>R: event: done, with gaps listed
+  A-->>R: event: done
 ```
 
-The planner sees the question and no document text, so a planted instruction cannot reach it. Follow-up steps come from fixed rules, not from the model.
+The planner sees the question and no document text, so a planted instruction cannot reach it. Steps for references come from a fixed rule, not from the model.
+
+Research adds no way around the rules. `answer` owns what holds for every answer: sources, cost, stopping and what is stored. Research only decides which questions to ask it, and in which order. If the monthly limit is reached in the middle, the steps that are left are quoted.
 
 ## How a change of access travels
 

@@ -1,4 +1,4 @@
-# Real answers from Claude, measured. Costs about two dollars, so it runs only when somebody starts it.
+# Real answers from Claude, measured. Costs about three dollars, so it runs only when somebody starts it.
 # Needs the secret ANTHROPIC_API_KEY: Settings, Secrets and variables, Actions.
 name: Answer quality
 on:

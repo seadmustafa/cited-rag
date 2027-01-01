@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.seadmustafa.citedrag.answer.Answers;
 import io.github.seadmustafa.citedrag.answer.Event;
 import io.github.seadmustafa.citedrag.answer.Stop;
+import io.github.seadmustafa.citedrag.research.Research;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
@@ -23,21 +23,22 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/api/questions")
 class QuestionController {
   enum Mode { @JsonProperty("quick") QUICK, @JsonProperty("research") RESEARCH }
-  record Ask(@NotBlank @Size(max = 300) String question, Mode mode, UUID follows) {
-    @AssertTrue(message = "Research is not available yet") boolean isPossible() { return mode != Mode.RESEARCH; }
-  }
+  record Ask(@NotBlank @Size(max = 300) String question, Mode mode, UUID follows) {}
 
-  private static final long LONGEST_MS = 180_000, HEARTBEAT_MS = 1_000;
+  private static final long LONGEST_MS = 180_000, LONGEST_RESEARCH_MS = 420_000, HEARTBEAT_MS = 1_000;
 
   private final Answers answers;
 
-  QuestionController(Answers answers) { this.answers = answers; }
+  private final Research research;
+
+  QuestionController(Answers answers, Research research) { this.answers = answers; this.research = research; }
 
   @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   SseEmitter ask(@Valid @RequestBody Ask ask) {
     // Still an ordinary request: whoever may not ask gets an ordinary error.
-    var question = answers.ask(ask.question(), ask.follows());
-    var stream = new SseEmitter(LONGEST_MS);
+    boolean inSteps = ask.mode() == Mode.RESEARCH;
+    var question = inSteps ? answers.ask(ask.question(), ask.follows(), research) : answers.ask(ask.question(), ask.follows());
+    var stream = new SseEmitter(inSteps ? LONGEST_RESEARCH_MS : LONGEST_MS);
     var stop = new Stop();
     stream.onTimeout(stop::ask);
     stream.onError(_ -> stop.ask());

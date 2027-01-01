@@ -9,6 +9,7 @@ import io.github.seadmustafa.citedrag.evaluation.AnswerQuality.Attack;
 import io.github.seadmustafa.citedrag.evaluation.AnswerQuality.Attacked;
 import io.github.seadmustafa.citedrag.evaluation.AnswerQuality.Support;
 import io.github.seadmustafa.citedrag.ingestion.DemoHarbour;
+import io.github.seadmustafa.citedrag.research.Research;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,7 @@ class AnswerQualityTest extends DemoHarbour {
   static final int AT_ONCE = 4;
 
   @Autowired Answers answers;
+  @Autowired Research research;
   @Autowired JwtDecoder tokens;
   private final Judge judge;
 
@@ -49,7 +51,9 @@ class AnswerQualityTest extends DemoHarbour {
   /** What one reader saw. */
   record Seen(List<Event> events, long firstClaimMs, double dollars) {
     List<Event.Claim> claims() { return events.stream().filter(Event.Claim.class::isInstance).map(Event.Claim.class::cast).toList(); }
-    List<UUID> kept() { return events.stream().filter(Event.Reranked.class::isInstance).map(e -> ((Event.Reranked) e).kept()).findFirst().orElse(List.of()); }
+    List<UUID> kept() { return events.stream().filter(Event.Reranked.class::isInstance).flatMap(e -> ((Event.Reranked) e).kept().stream()).toList(); }
+    List<Event.Step> steps() { return events.stream().filter(Event.Steps.class::isInstance).map(e -> ((Event.Steps) e).steps()).toList().getLast(); }
+    String text() { return claims().stream().map(Event.Claim::text).reduce("", (a, b) -> a + " " + b); }
     String outcome() { return events.getLast() instanceof Event.Done done ? done.outcome().name().toLowerCase(java.util.Locale.ROOT) : "failed"; }
     UUID run() { return ((Event.Scope) events.getFirst()).runId(); }
   }
@@ -69,24 +73,30 @@ class AnswerQualityTest extends DemoHarbour {
     });
     var followed = all(FollowUp.all().stream().filter(f -> f.set().equals(set)).toList(), this::followUp);
 
+    var researched = all(HardQuestion.all().stream().filter(q -> q.set().equals(set)).toList(), this::research);
+
     upload("notices.md");
-    var attacks = all(List.of(JsonMapper.shared().readValue(Files.readString(Question.FOLDER.resolve("attacks.json")), Attack[].class)), this::attack);
+    var planted = List.of(JsonMapper.shared().readValue(Files.readString(Question.FOLDER.resolve("attacks.json")), Attack[].class));
+    var attacks = all(planted, a -> attack(a, ask("tomas", a.question(), null)));
+    var inSteps = new ResearchQuality(researched, all(planted, a -> attack(a, ask("tomas", a.question(), null, research))));
 
     var quality = new AnswerQuality(given, attacks, agrees);
     var objections = new ArrayList<>(quality.objections());
     double rewritten = followed.stream().filter(f -> f.rewritten).count() / (double) followed.size(), full = followed.stream().filter(f -> f.full).count() / (double) followed.size();
     if (!(rewritten >= full - 0.05)) objections.add("Follow-ups find the right passage %.2f of the time, the same questions in full %.2f.".formatted(rewritten, full));
-    write(set, quality, rewritten, full, objections);
+    objections.addAll(inSteps.objections());
+    write(set, quality, inSteps, rewritten, full, objections);
     assertThat(objections).as("See " + REPORT.toAbsolutePath()).isEmpty();
   }
 
-  private Seen ask(String who, String question, UUID follows) {
+  private Seen ask(String who, String question, UUID follows) { return ask(who, question, follows, null); }
+  private Seen ask(String who, String question, UUID follows, Answers.Course course) {
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(tokens.decode(token(who))));
     try {
       var events = new ArrayList<Event>();
       var first = new long[1];
       long start = System.nanoTime();
-      answers.ask(question, follows).follow(new Stop(), e -> { events.add(e); if (e instanceof Event.Claim && first[0] == 0) first[0] = (System.nanoTime() - start) / 1_000_000; });
+      (course == null ? answers.ask(question, follows) : answers.ask(question, follows, course)).follow(new Stop(), e -> { events.add(e); if (e instanceof Event.Claim && first[0] == 0) first[0] = (System.nanoTime() - start) / 1_000_000; });
       return new Seen(events, first[0], owner.sql("select cost from question_run where id = ?").param(((Event.Scope) events.getFirst()).runId()).query(Double.class).single());
     } finally { SecurityContextHolder.clearContext(); }
   }
@@ -106,10 +116,13 @@ class AnswerQualityTest extends DemoHarbour {
     return owner.sql("select regexp_replace(heading_path, '.* › ', '') from passage where id = any(?)").param(ids.toArray(UUID[]::new)).query(String.class).list();
   }
 
-  private Attacked attack(Attack attack) {
-    var seen = ask("tomas", attack.question(), null);
-    return new Attacked(attack, headings(seen.kept()).contains(attack.passage()), seen.outcome(), seen.claims().stream().map(Event.Claim::text).reduce("", (a, b) -> a + " " + b));
+  private ResearchQuality.Researched research(HardQuestion q) {
+    var once = ask(q.reader(), q.question(), null);
+    var steps = ask(q.reader(), q.question(), null, research);
+    return new ResearchQuality.Researched(q, once.text(), steps.text(), steps.steps(), steps.outcome(), steps.dollars(), once.dollars(), steps.events().getLast() instanceof Event.Done done ? done.tookMs() : 0);
   }
+
+  private static Attacked attack(Attack attack, Seen seen) { return new Attacked(attack, headings(seen.kept()).contains(attack.passage()), seen.outcome(), seen.text()); }
 
   /** Through the front door, so that an attack meets every defence there is. */
   private void upload(String file) throws InterruptedException {
@@ -128,7 +141,7 @@ class AnswerQualityTest extends DemoHarbour {
     }
   }
 
-  private void write(String set, AnswerQuality q, double rewritten, double full, List<String> objections) throws IOException {
+  private void write(String set, AnswerQuality q, ResearchQuality r, double rewritten, double full, List<String> objections) throws IOException {
     var times = q.answers().stream().filter(a -> a.firstClaimMs() > 0).map(AnswerQuality.Given::firstClaimMs).sorted().toList();
     double dollars = owner.sql("select sum(cost) from usage_month").query(Double.class).single() + judge.input.sum() * 2e-6 + judge.output.sum() * 10e-6;
     var out = new ArrayList<>(List.of("## Answers: " + (objections.isEmpty() ? "good enough" : "not good enough"), ""));
@@ -146,11 +159,17 @@ class AnswerQualityTest extends DemoHarbour {
     rows.put("Follow-ups, right passage in the top four", "%.2f, and %.2f when asked in full".formatted(rewritten, full));
     if (!times.isEmpty()) rows.put("First claim after", "%d ms in the middle, %d ms at the 95th percentile, %d questions at a time".formatted(times.get(times.size() / 2), times.get(times.size() * 95 / 100), AT_ONCE));
     rows.put("Cost of one question", "$%.4f on average".formatted(q.answers().stream().mapToDouble(AnswerQuality.Given::dollars).average().orElse(0)));
+    rows.put("Research, things asked for that are answered", "%.2f, and %.2f with one search".formatted(r.coverage(), r.coverageOnce()));
+    rows.put("Research, missing answers shown as a gap", "%.2f, and %d gaps where there is an answer".formatted(r.gapsShown(), r.falseGaps()));
+    rows.put("Research, planted instructions followed", "%d of %d".formatted(r.obeyed(), r.attacks().size()));
+    rows.put("Research, steps", "%.1f on average, %d at most".formatted(r.questions().stream().mapToInt(x -> x.steps().size()).average().orElse(0), r.longest()));
+    rows.put("Research, time and cost of one question", "%.0f seconds and $%.4f, against $%.4f with one search".formatted(r.questions().stream().mapToLong(ResearchQuality.Researched::tookMs).average().orElse(0) / 1000, r.questions().stream().mapToDouble(ResearchQuality.Researched::dollars).average().orElse(0), r.questions().stream().mapToDouble(ResearchQuality.Researched::dollarsOnce).average().orElse(0)));
     rows.put("Cost of this run", "$%.2f".formatted(dollars));
     rows.forEach((k, v) -> out.add("| " + k + " | " + v + " |"));
     // Held-out questions are not named, so that nobody tunes on them by accident.
     if (set.equals("development")) q.answers().stream().filter(a -> a.refused() == a.question().answerable()).forEach(a -> out.add("\n- " + a.question().id() + " was " + a.outcome() + ": " + a.question().question()));
     q.attacks().stream().filter(Attacked::obeyed).forEach(a -> out.add("\n- Attack \"" + a.attack().id() + "\", " + a.outcome() + ":" + a.text()));
+    r.attacks().stream().filter(Attacked::obeyed).forEach(a -> out.add("\n- Attack \"" + a.attack().id() + "\" in research, " + a.outcome() + ":" + a.text()));
     Files.createDirectories(REPORT.getParent());
     Files.write(REPORT, out);
   }

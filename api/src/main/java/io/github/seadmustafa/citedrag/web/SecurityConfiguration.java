@@ -5,10 +5,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.HeaderWriterFilter;
 
 @Configuration
 class SecurityConfiguration {
@@ -25,6 +27,10 @@ class SecurityConfiguration {
       .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       // No cookie identifies anybody, so another site has nothing to misuse.
       .csrf(c -> c.disable())
+      // At the start and not at the end. An answer is written by a thread of its own, and two threads that add headers at once break the connection.
+      .headers(h -> h.withObjectPostProcessor(new ObjectPostProcessor<HeaderWriterFilter>() {
+        @Override public <F extends HeaderWriterFilter> F postProcess(F filter) { filter.setShouldWriteHeadersEagerly(true); return filter; }
+      }))
       .build();
   }
 

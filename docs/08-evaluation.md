@@ -38,14 +38,14 @@ Support and expected facts have no number yet on purpose. A target chosen before
 
 ## The questions
 
-Phase 3 wrote 180 of them, and phase 4 added the follow-ups and attacks. The ones that need several steps with phase 5. How they were made, and by whom, is in [`evaluation/`](../evaluation/README.md).
+Phase 3 wrote 180 of them, phase 4 added the follow-ups and attacks, and phase 5 the ones that need several steps. How they were made, and by whom, is in [`evaluation/`](../evaluation/README.md).
 
 | Group | Size | Example |
 | --- | --- | --- |
 | Direct | 40 | "How often are the car deck sprinklers tested?" |
 | Reworded, no shared words | 30 | "I feel unwell, who do I ring?" |
 | Exact term or number | 20 | "What does clause 14 say?" |
-| Several steps needed | 20 | "What does it cost to end the charter early, and what has the board decided?" |
+| Several things asked | 20 | "What does it cost to end the charter early, and what has the board decided?" |
 | Two sources needed | 20 | "Who pays for fuel if we cancel the charter?" |
 | From a table | 15 | "What do we pay when a ferry is two hours late?" |
 | Follow-up, with the question before it | 20 | "And how fast is it paid?" |
@@ -87,6 +87,25 @@ Twenty follow-ups, searched in three ways that need no model. Recall at 4:
 | Joined to the question before | 0.88 | 0.92 | 0.90 |
 
 The first row is the best a rewrite can hope for, and it is one question better than doing nothing. So on this small collection, rewriting can hardly show its worth in recall. What it gives for certain is a question the reader can check. Whether it earns its call is open until the run with the real model.
+
+### Research
+
+Does dividing a question find more than one search? The first half of that can be measured without a model. Our 20 hard questions ask for 50 things that have an answer. For each, we looked whether its passages are among those the model would read.
+
+| | Held out, 8 questions | Development, 12 questions | Passages read |
+| --- | --- | --- | --- |
+| One search, as it is | 1.00 | 0.84 | 6.0 |
+| One search that keeps 12 passages | 1.00 | 1.00 | 11.2 |
+| Divided by a rule, at commas and "and" | 1.00 | 1.00 | 12.0 |
+| Divided by hand, as a good plan would | 1.00 | 1.00 | 10.3 |
+
+**This does not show that research is worth it.**
+
+- On the held-out questions, one search already reaches everything. There is nothing left to gain.
+- On the development questions, research reaches five things more. But one search that reads twice as many passages reaches them too, with one call to the model instead of about four.
+- The collection has 54 passages. With thousands, reading twice as many may no longer be enough. We have not tested that.
+
+What one search cannot do is show a gap. It drops what has no source, so the reader never learns that a part is missing. Research lists each part, also those without an answer. Whether the real model gets that right, and whether it covers more of a question, is measured by the [same run as the answers](../evaluation/README.md#answers-from-the-real-model). **Until then, the decision is open**, and research stays a mode that the reader turns on.
 
 ### Answers
 
@@ -147,7 +166,7 @@ flowchart TB
 - `main` is represented by [`baseline.json`](../evaluation/baseline.json). Lowering it is a visible line in the pull request.
 - The same test turns the search by meaning off and expects the gate to close.
 - Questions from the held-out set are named in the report only when the gate closes, so that nobody tunes on them by accident.
-- The full run needs an API key and costs about two dollars. For now it is [started by hand](../.github/workflows/answers.yml), not by a pull request and not every night. The picture shows the goal.
+- The full run needs an API key and costs about three dollars. For now it is [started by hand](../.github/workflows/answers.yml), not by a pull request and not every night. The picture shows the goal.
 - Model answers vary between runs. Three nightly runs would show how much.
 
 ## Checking support

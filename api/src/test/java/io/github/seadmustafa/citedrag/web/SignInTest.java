@@ -17,6 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -41,6 +45,16 @@ class SignInTest extends Harbour {
       wrong("signed with another key", sign(new JWTClaimsSet.Builder().issuer("http://keycloak.test/realms/cited-rag").audience("cited-rag-api").subject("keycloak-ines").expirationTime(Date.from(Instant.now().plusSeconds(60))).build(), key())));
   }
   static Arguments wrong(String what, String token) { return Arguments.of(what, token); }
+
+  /** An answer is written by another thread than the one that took the question. If that still adds headers then, the connection breaks now and then. */
+  @Test
+  void theHeadersAreCompleteBeforeAnythingIsWritten(@Autowired @Qualifier("springSecurityFilterChain") jakarta.servlet.Filter security) throws Exception {
+    var seen = new java.util.ArrayList<String>();
+    var request = new MockHttpServletRequest("GET", "/actuator/health/readiness");
+    request.setServletPath("/actuator/health/readiness");
+    security.doFilter(request, new MockHttpServletResponse(), (_, response) -> seen.addAll(((jakarta.servlet.http.HttpServletResponse) response).getHeaderNames()));
+    assertThat(seen).contains("X-Content-Type-Options", "X-Frame-Options", "Cache-Control");
+  }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource

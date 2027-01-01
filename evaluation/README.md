@@ -5,6 +5,7 @@
 | `questions.json`, `baseline.json` | Questions for the search, and the result on `main` |
 | `follow-ups.json` | 20 follow-ups, with the question before and the same question in full |
 | `attacks.json`, `attacks/` | 12 questions whose passages carry an instruction for the model, and the document with them |
+| `research.json` | 20 questions that ask for several things, with each thing as a question of its own. 9 of the 59 things have no answer for that reader |
 | `claims.json` | 100 claims with their passage and a label: supported fully, partly or not |
 
 `questions.json` holds 180 questions about the invented documents in [`demo/files`](../demo/files). `baseline.json` holds the result on `main`. What the numbers mean is in [Evaluation](../docs/08-evaluation.md).
@@ -30,7 +31,7 @@ If a change makes search better, put the new held-out numbers into `baseline.jso
 
 ## Answers from the real model
 
-This run asks Claude every question of a set and checks the citations, the refusals, the attacks, the facts and the follow-ups. Then a second model judges whether each passage supports its claim. It makes some 380 calls and costs about two dollars, by our estimate from list prices. So no pull request starts it.
+This run asks Claude every question of a set and checks the citations, the refusals, the attacks, the facts, the follow-ups and research next to one search. Then a second model judges whether each passage supports its claim. It makes some 500 calls and costs about three dollars, by our estimate from list prices. So no pull request starts it.
 
 On GitHub: store your key as the secret `ANTHROPIC_API_KEY` under **Settings → Secrets and variables → Actions**. Then open **Actions → Answer quality → Run workflow**. The report appears on the page of the run.
 

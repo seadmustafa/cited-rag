@@ -22,8 +22,15 @@ public sealed interface Event {
   /** @param type meaning, words or merged */
   record Hits(String type, List<Trace.Hit> hits) implements Event {}
   record Reranked(List<Trace.Hit> hits, List<UUID> kept) implements Event { public String type() { return "reranked"; } }
-  /** @param text plain text. It may repeat what a document says, so it is never HTML */
-  record Claim(int position, String text, List<UUID> passageIds, Mode mode) implements Event { public String type() { return "claim"; } }
+  /** @param text plain text. It may repeat what a document says, so it is never HTML
+   *  @param step the step of research that found it, or null */
+  record Claim(int position, String text, List<UUID> passageIds, Mode mode, Integer step) implements Event { public String type() { return "claim"; } }
+  /** The whole list each time. A planned step that ends with nothing is a gap in the answer. */
+  record Steps(List<Step> steps) implements Event { public String type() { return "steps"; } }
+  /** @param because why an earlier finding added this step, or null when it was planned */
+  record Step(int id, String question, String because, State state) {}
+  /** Quoted: there are passages, but no model has said whether they answer the question. */
+  enum State { WAITING, SEARCHING, FOUND, QUOTED, NOTHING; @JsonValue public String code() { return name().toLowerCase(Locale.ROOT); } }
   record Refusal(List<UUID> nearest) implements Event { public String type() { return "refusal"; } }
   record Done(Outcome outcome, Because because, long tookMs) implements Event { public String type() { return "done"; } }
   record Failed(Problem problem) implements Event { public String type() { return "error"; } }
