@@ -58,7 +58,9 @@ class RetrievalQualityTest extends DemoHarbour {
     var chosen = ways.get("Merged, re-ranked");
     var main = baseline();
     var objections = chosen.objections(main, leaks);
-    write(ways, chosen, main, leaks, objections, evidence());
+    var notes = evidence();
+    notes.addAll(followUps());
+    write(ways, chosen, main, leaks, objections, notes);
     assertThat(objections).as("See " + REPORT.toAbsolutePath()).isEmpty();
   }
 
@@ -112,15 +114,27 @@ class RetrievalQualityTest extends DemoHarbour {
     return Stream.of("handbook", "manual", "policy", "charter", "incident", "email", "minutes", "pay", "yard", "prices", "offers").collect(Collectors.toMap(io.github.seadmustafa.citedrag.Harbour::id, Function.identity()));
   }
 
-  private Quality measure(RetrievalSettings settings) {
+  private Quality measure(RetrievalSettings settings) throws IOException { return measure(Question.all().stream().filter(Question::answerable).toList(), settings); }
+
+  private Quality measure(List<Question> questions, RetrievalSettings settings) {
     var names = names();
-    try {
-      return new Quality(Question.all().stream().filter(Question::answerable).map(q -> {
-        var trace = ask(q.reader(), q.question(), settings);
-        var found = (trace.reranked().isEmpty() ? trace.merged() : trace.reranked()).stream().map(h -> names.get(h.passageId())).toList();
-        return new Quality.Answered(q, q.expected().stream().map(e -> found.indexOf(e) + 1).toList());
-      }).toList());
-    } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+    return new Quality(questions.stream().map(q -> {
+      var trace = ask(q.reader(), q.question(), settings);
+      var found = (trace.reranked().isEmpty() ? trace.merged() : trace.reranked()).stream().map(h -> names.get(h.passageId())).toList();
+      return new Quality.Answered(q, q.expected().stream().map(e -> found.indexOf(e) + 1).toList());
+    }).toList());
+  }
+
+  /** What a follow-up finds without a model, next to the same question in full. The rewriting itself is measured in AnswerQualityTest. */
+  private List<String> followUps() throws IOException {
+    var lines = new ArrayList<String>();
+    var all = FollowUp.all();
+    for (var way : Map.<String, Function<FollowUp, String>>of("in full", FollowUp::full, "joined to the question before", FollowUp::joined, "in the reader's own words", FollowUp::question).entrySet()) {
+      var found = measure(all.stream().map(f -> f.asking(way.getValue().apply(f))).toList(), retrieval.settings());
+      lines.add("- 20 follow-ups, %s: recall at 4 **%.2f**, held out %.2f".formatted(way.getKey(), found.recall(), found.heldOut().recall()));
+    }
+    lines.sort(null);
+    return lines;
   }
 
   /** Could the score of the best passage tell when to refuse? Reported only. Refusing is part of phase 4. */

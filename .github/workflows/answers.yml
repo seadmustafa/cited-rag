@@ -1,0 +1,33 @@
+# Real answers from Claude, measured. Costs about two dollars, so it runs only when somebody starts it.
+# Needs the secret ANTHROPIC_API_KEY: Settings, Secrets and variables, Actions.
+name: Answer quality
+on:
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Which questions. Tune on "development" only
+        type: choice
+        options: [held-out, development]
+        default: held-out
+permissions:
+  contents: read
+concurrency: answers
+
+jobs:
+  answers:
+    name: Answers, from the real model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25, cache: maven }
+      - run: test -n "$ANTHROPIC_API_KEY" || { echo "::error::The secret ANTHROPIC_API_KEY is not set"; exit 1; }
+        env: { ANTHROPIC_API_KEY: '${{ secrets.ANTHROPIC_API_KEY }}' }
+      - run: ./mvnw -B test -Dtest=AnswerQualityTest
+        working-directory: api
+        env:
+          EVALUATE_ANSWERS: ${{ inputs.set }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - if: always()
+        run: cat api/target/evaluation/answers.md >> "$GITHUB_STEP_SUMMARY" || true

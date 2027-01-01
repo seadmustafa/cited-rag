@@ -42,6 +42,24 @@ cited-rag:
     meaning-weight: 1
     words-weight: 0.5
     fusion: 10
+  answer:
+    # Without a key, questions are answered with the best passages, quoted.
+    api-key: ${ANTHROPIC_API_KEY:}
+    url: https://api.anthropic.com
+    model: ${ANSWER_MODEL:claude-opus-5-6}
+    effort: low
+    # Thinking and text together. A longer answer is cut off.
+    max-tokens: 8000
+    # How long to wait for the next piece, and for the whole answer.
+    silence: 20s
+    max-time: 60s
+    quotes: 3
+  usage:
+    # Dollars for a million tokens, from https://claude.com/pricing on 1 January 2027. A model without a price is not used.
+    prices:
+      claude-opus-5-6: { input: 4, output: 20 }
+      claude-sonnet-5-6: { input: 2, output: 10 }
+      claude-haiku-5-5: { input: 0.10, output: 0.50 }
   files:
     endpoint: ${S3_ENDPOINT:http://localhost:7070}
     region: ${S3_REGION:us-east-1}

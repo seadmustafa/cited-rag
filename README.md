@@ -4,7 +4,7 @@ Ask a question about your documents. Every claim in the answer leads to the page
 
 ![A question is asked, pages light up as they are searched, and a yellow stroke joins the answer to its source page](docs/images/demo.gif)
 
-> **Status: phase 3 of 9, finding the right passage.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. Search by meaning and by words is built and [measured](docs/08-evaluation.md#results), but has no address in the API before phase 4. The interface is still a prototype that runs in the browser on its own invented data, and there is no language model yet. The plan is in [`docs/`](docs/README.md).
+> **Status: phase 4 of 9, answers with cited sources.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. It finds the best passages, sends them to Claude, and shows only sentences that come back with a source. Search is [measured](docs/08-evaluation.md#results). **The answers of the real model are not measured yet**, because that needs a paid key. The interface is still a prototype that runs in the browser on its own invented data. The plan is in [`docs/`](docs/README.md).
 
 ## What makes it different
 
@@ -56,6 +56,14 @@ node keycloak/ask-as.mjs leo@brygga.example /api/documents
 node keycloak/ask-as.mjs mira@halden.example /api/admin/documents
 ```
 
+Ask a question. The search and the answer arrive as events, one after the other:
+
+```bash
+node keycloak/ask-as.mjs ines@halden.example /api/questions POST '{"question":"How often are the car deck sprinklers tested?"}'
+```
+
+Without a key for Claude, the answer is the best passages, word for word. For written answers, put `ANTHROPIC_API_KEY=…` into a file named `.env` next to `compose.yaml`. Git ignores that file. Keys come from the [Claude Console](https://platform.claude.com/), and we expect a question to cost one or two cents.
+
 At the first start the invented documents in [`demo/files`](demo/files) are uploaded and read, which takes a few seconds. Then Ines gets five documents. Leo, in the other organisation, gets two different ones. Mira, the administrator, gets the titles of all eight in her organisation, but `/api/documents` gives her only the three she may read.
 
 Add a document of your own. `groupIds` says who may open it, and Tomas's groups are in `/api/me`:
@@ -67,7 +75,7 @@ node keycloak/ask-as.mjs tomas@halden.example /api/jobs/<job id>
 node keycloak/ask-as.mjs tomas@halden.example /api/documents/<document id>/pages/1
 ```
 
-`node keycloak/check.mjs` signs in as six people, adds and deletes a document, and checks that the walls hold.
+`node keycloak/check.mjs` signs in as seven people, asks questions, adds and deletes a document, and checks that the walls hold.
 
 ### Work on the interface
 
@@ -107,7 +115,7 @@ cd api && ./mvnw verify   # needs Docker and Java 25
 cd web && npm test
 ```
 
-Search has a test of its own kind: [180 questions](evaluation/README.md), a report, and a limit it may not fall below.
+Search has a test of its own kind: [180 questions](evaluation/README.md), a report, and a limit it may not fall below. Answers have one too, which calls the real model and [runs only when somebody starts it](evaluation/README.md#answers-from-the-real-model).
 
 The API tests run on a real PostgreSQL and a real file store, with the real embedding model. Every demo file is read and compared with the text it was made from. Some of them skip the application and send SQL that a bug could send, to show that [the database alone](docs/07-security.md#how-a-permission-is-enforced) keeps the rows apart.
 
@@ -119,16 +127,18 @@ In the web app, `npm test` checks retrieval, refusals, citations, research, foll
 | --- | --- |
 | Search, ranking, permissions, quality numbers | Computed in your browser, by a small stand-in engine |
 | Search by meaning | Imitated with synonyms and letter patterns, not an embedding model |
-| Answers | Written by hand for seven questions. Other questions get the best passage, word for word |
+| Answers in the interface | Written by hand for seven questions. Other questions get the best passage, word for word |
+| Answers in the API | From Claude, with a source for each claim. The best passages, word for word, without a key. Tested against a stand-in for Claude, not yet measured with the real one |
 | API: people, roles, groups, organisations, grants, log | Real, in PostgreSQL with row-level security. The interface does not use it yet |
 | The same screens in the interface | Work, in memory. Reloading the page resets them |
 | Research | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
-| Follow-ups | Rewritten by hand for eight. Others are joined to the question before |
+| Follow-ups in the interface | Rewritten by hand for eight. Others are joined to the question before |
 | API: uploading, versions, passages with positions, deletion | Real, for PDF, Word and Markdown. Scans are refused, because there is no text recognition |
 | Embeddings in the API | Real, from a local English model |
-| Search in the API | Real, with two searches, a merge and a re-ranking model. Only the tests use it before phase 4 |
+| Search in the API | Real, with two searches, a merge and a re-ranking model. |
 | Adding documents in the interface | Text and Markdown only |
-| Cost | An estimate from list prices. Nothing is billed |
+| Cost in the interface | An estimate from list prices. Nothing is billed |
+| Cost in the API | Counted from the tokens of each answer, with a monthly limit for each organisation |
 | Sign-in with Docker | Real: Keycloak, passwords, sessions, invitations by e-mail |
 | Protection behind the sign-in | Real in the API. The interface still carries its invented documents in the page, so it protects nothing |
 | Sign-in without Docker | Simulated |
@@ -144,8 +154,8 @@ Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, Keyclo
 | **0. Design** | Prototype, sign-in and plan, ready for review |
 | **1. Foundation** | Organisations, roles, row-level security, log, CI |
 | **2. Ingestion** | PDF and DOCX files become passages with positions |
-| **3. Retrieval** | Hybrid search, re-ranking and the quality gate. Ready for review |
-| 4. Answers | Cited claims from the model, or a refusal |
+| **3. Retrieval** | Hybrid search, re-ranking and the quality gate |
+| **4. Answers** | Cited claims from the model, or a refusal. Ready for review |
 | 5. Research | Several searches for one question |
 | 6. Reader interface | The reader side on the real API |
 | 7. Administration | People, documents, review, log, settings, organisations |

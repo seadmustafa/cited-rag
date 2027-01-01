@@ -3,6 +3,7 @@
  * Signs in as a demo person, the way a browser does, and asks the API something.
  *   node keycloak/ask-as.mjs ines@halden.example /api/documents
  *   node keycloak/ask-as.mjs mira@halden.example /api/admin/people/<id> PATCH '{"status":"suspended"}'
+ *   node keycloak/ask-as.mjs ines@halden.example /api/questions POST '{"question":"How often are the sprinklers tested?"}'
  *   node keycloak/ask-as.mjs tomas@halden.example /api/documents POST @my.pdf groupIds=<id>
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -66,7 +67,9 @@ try {
   const response = await fetch(api + path, { method, body: content, headers: { Authorization: `Bearer ${token}`, ...json } });
   const text = await response.text();
   console.log(response.status, response.statusText);
-  if (text) console.log(JSON.stringify(JSON.parse(text), null, 2));
+  const stream = response.headers.get('content-type')?.startsWith('text/event-stream');
+  // The lines that start with a colon only keep the connection open.
+  if (text) console.log(stream ? text.replace(/^:.*\n+/gm, '').trim() : JSON.stringify(JSON.parse(text), null, 2));
   process.exitCode = response.ok ? 0 : 1;
 } catch (error) {
   console.error(error.cause?.code === 'ECONNREFUSED' ? 'Nothing answers. Start everything with: docker compose up -d --wait' : error.message);

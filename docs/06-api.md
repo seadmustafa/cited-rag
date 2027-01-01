@@ -6,6 +6,8 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 **Working since phase 2:** `POST /api/documents`, `/api/jobs/{id}`, `DELETE /api/documents/{id}`, and `pages`, `versions`, `file` and `impact` under it. In `impact`, `testQuestions` is always 0 before phase 3.
 
+**Working since phase 4:** `POST /api/questions` in quick mode, with `follows`. Research answers `400` before phase 5. History, deleting a question and feedback come with the interface. `402` and `429` are not used yet: at its limit, an organisation always gets quotes.
+
 ## Endpoints
 
 | Method and path | Purpose | Role |
@@ -100,6 +102,10 @@ data: {"position":1,"text":"Every seven days, one zone at a time.","passageIds":
 event: done
 data: {"outcome":"answered","tookMs":2140}
 ```
+
+When passages are quoted, `done` says why in `because`: `unavailable` if the model did not answer, `limit` if the organisation has used up its month.
+
+The server also sends a comment line every second, which a client ignores. It is how the server notices that a reader has left.
 
 The `rewritten` event appears only for a follow-up. To search for the reader's own words, send the question again without `follows`.
 

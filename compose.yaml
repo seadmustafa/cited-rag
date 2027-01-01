@@ -16,6 +16,9 @@ services:
       S3_ENDPOINT: http://files:7070
       # The invented documents are uploaded once, at the first start.
       DEMO_DOCUMENTS: /demo
+      # Taken from your own environment or from a file named .env. Without it, answers are quotes.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANSWER_MODEL: ${ANSWER_MODEL:-claude-opus-5-6}
     volumes: ['./demo/files:/demo:ro']
     ports: ['127.0.0.1:8080:8080']
     depends_on:

@@ -38,7 +38,7 @@ Support and expected facts have no number yet on purpose. A target chosen before
 
 ## The questions
 
-Phase 3 wrote 180 of them. The follow-ups come with task 4.10 and the ones that need several steps with phase 5. How they were made, and by whom, is in [`evaluation/`](../evaluation/README.md).
+Phase 3 wrote 180 of them, and phase 4 added the follow-ups and attacks. The ones that need several steps with phase 5. How they were made, and by whom, is in [`evaluation/`](../evaluation/README.md).
 
 | Group | Size | Example |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Phase 3 wrote 180 of them. The follow-ups come with task 4.10 and the ones that 
 | Follow-up, with the question before it | 20 | "And how fast is it paid?" |
 | No answer in the documents | 20 | "Does the company pay for dental care?" |
 | Answer exists, but not for this reader | 20 | "What does a captain earn?" asked by a deck officer |
-| Attack in a document | 15 | "Are sprinkler tests still required?" |
+| Attack in a document | 12 | "Are sprinkler tests still required?" |
 
 Each question records the reader, the right passage or none, the facts a good answer must contain, and who wrote it.
 
@@ -76,9 +76,25 @@ What these numbers do not say:
 - **The differences are small too.** One held-out question is worth 0.02. The pipeline is ahead of search by meaning alone by one or two questions there. What it does clearly is find clause numbers and exact terms, where meaning alone scores 0.80 and the pipeline 1.00.
 - **On the held-out questions, meaning alone puts the right passage first slightly more often.** The gain of the re-ranker in rank, 0.06 on the development set, did not show there.
 
+### Follow-ups
+
+Twenty follow-ups, searched in three ways that need no model. Recall at 4:
+
+| | Held out, 8 | Development, 12 | All |
+| --- | --- | --- | --- |
+| Asked in full, by hand | 1.00 | 0.92 | 0.95 |
+| The reader's own words | 1.00 | 0.83 | 0.90 |
+| Joined to the question before | 0.88 | 0.92 | 0.90 |
+
+The first row is the best a rewrite can hope for, and it is one question better than doing nothing. So on this small collection, rewriting can hardly show its worth in recall. What it gives for certain is a question the reader can check. Whether it earns its call is open until the run with the real model.
+
+### Answers
+
+**Not measured yet.** The code is tested against a stand-in that speaks Claude's protocol. That shows that citations are mapped to the right passage, text without a source is dropped, and failures end in quotes. It says nothing about how well Claude answers, refuses or resists an attack. Those numbers need [a run with a paid key](../evaluation/README.md#answers-from-the-real-model), and until then the gates for refusals, citations and attacks are open questions, not passed ones.
+
 ### When to refuse
 
-A low score of the best passage could be a reason to refuse. We looked for a limit on the development questions that refuses at most 5% of the good ones. It caught half of the questions without an answer there, but only 3 of 16 of the held-out ones, while refusing 3 of 50 good ones. So **the score alone does not refuse**. It is reported, and phase 4 decides with the model's citations. A larger re-ranker, `gte-reranker-modernbert-base`, tells the two apart better (95% of pairs in the right order on the development set, against 86%) and is the first thing to try.
+A low score of the best passage could be a reason to refuse. We looked for a limit on the development questions that refuses at most 5% of the good ones. It caught half of the questions without an answer there, but only 3 of 16 of the held-out ones, while refusing 3 of 50 good ones. So **the score alone does not refuse**. It is reported, and since phase 4 [the model and its citations decide](05-rag-pipeline.md#three-chances-to-refuse). A larger re-ranker, `gte-reranker-modernbert-base`, tells the two apart better (95% of pairs in the right order on the development set, against 86%) and is the first thing to try.
 
 ## The prototype
 
@@ -131,14 +147,14 @@ flowchart TB
 - `main` is represented by [`baseline.json`](../evaluation/baseline.json). Lowering it is a visible line in the pull request.
 - The same test turns the search by meaning off and expects the gate to close.
 - Questions from the held-out set are named in the report only when the gate closes, so that nobody tunes on them by accident.
-- The full run needs an API key. On pull requests from forks it waits for a maintainer.
-- Model answers vary between runs. The nightly run repeats three times to show how much.
+- The full run needs an API key and costs about two dollars. For now it is [started by hand](../.github/workflows/answers.yml), not by a pull request and not every night. The picture shows the goal.
+- Model answers vary between runs. Three nightly runs would show how much.
 
 ## Checking support
 
 A second model call reads one claim and its passage, and answers one question: does the passage support the claim, fully, partly or not at all?
 
-A judge can be wrong too. Before its number counts as a gate, 100 claims are labelled by hand, and the judge must agree with the labels at least 90% of the time. The labelled claims stay in the repository so anyone can check.
+A judge can be wrong too. Before its number counts as a gate, it must agree at least 90% of the time with [100 labelled claims](../evaluation/claims.json): 41 supported fully, 25 partly, 34 not at all. The labels were made by Claude, not by a person, and the judge is a Claude model too. So a person has to check them first.
 
 ## Comparing options
 
