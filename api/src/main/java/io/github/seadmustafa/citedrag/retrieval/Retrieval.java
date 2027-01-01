@@ -77,7 +77,7 @@ public class Retrieval {
     var vector = Arrays.toString(model.question(question));
     var rows = access.withActor(_ -> db.sql(SEARCH).param("vector", vector).param("question", question).param("candidates", with.candidates())
       .param("meaningWeight", with.meaningWeight()).param("wordsWeight", with.wordsWeight()).param("fusion", with.fusion())
-      .query((r, _) -> new Row(new Trace.Found(r.getObject("id", UUID.class), r.getObject("document_id", UUID.class), r.getString("title"), r.getInt("version"), r.getInt("page"), r.getString("heading_path"), r.getString("body")),
+      .query((r, i) -> new Row(found(r, i),
         r.getObject("meaning_place", Integer.class), r.getDouble("meaning_score"), r.getObject("words_place", Integer.class), r.getDouble("words_score"), r.getDouble("merged_score"))).list());
     var merged = new ArrayList<Trace.Hit>();
     for (var row : rows) merged.add(new Trace.Hit(row.found().passageId(), merged.size() + 1, row.mergedScore()));
@@ -87,6 +87,20 @@ public class Retrieval {
     return new Trace(places(rows, Row::meaningPlace, Row::meaningScore), places(rows, Row::wordsPlace, Row::wordsScore), List.copyOf(merged), List.copyOf(reranked),
       (best.isEmpty() ? rows.stream().map(Row::found) : best.stream().map(Scored::found)).limit(with.keep()).toList(),
       best.isEmpty() ? null : best.getFirst().score());
+  }
+
+  /** What a passage means by "clause 5": the passages under that number in the same version of the same document. Each comes with its heading. */
+  public List<Trace.Found> numbered(UUID passage, String number) {
+    return access.withActor(_ -> db.sql("""
+      select p.id, d.id as document_id, d.title, v.number as version, g.number as page, p.heading_path, p.body
+      from passage f join page h on h.id = f.page_id join page g on g.version_id = h.version_id join passage p on p.page_id = g.id
+      join document_version v on v.id = g.version_id join document d on d.id = v.document_id
+      where f.id = ? and p.id <> f.id and not p.suspicious and p.heading_path ~ ? order by g.number, p.position limit ?
+      """).params(passage, "(^| › )([A-Za-z]+ )?" + number.replace(".", "\\.") + "[.:)]?( |$)", settings.keep()).query(Retrieval::found).list());
+  }
+
+  private static Trace.Found found(java.sql.ResultSet r, int row) throws java.sql.SQLException {
+    return new Trace.Found(r.getObject("id", UUID.class), r.getObject("document_id", UUID.class), r.getString("title"), r.getInt("version"), r.getInt("page"), r.getString("heading_path"), r.getString("body"));
   }
 
   private record Scored(Trace.Found found, double score) {}

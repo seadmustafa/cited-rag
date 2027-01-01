@@ -32,6 +32,6 @@ interface Writer {
   long longestReply();
 
   void write(String question, List<Trace.Found> passages, Stop stop, Meter meter, Consumer<Piece> each);
-  /** @param before the reader's own earlier questions, oldest first. There is no way to pass an answer or a passage */
-  String rewrite(String question, List<String> before, Stop stop, Meter meter);
+  /** A short reply to short text. Never pass a passage or an answer here: what comes back decides what is searched. */
+  String reply(String task, String text, Stop stop, Meter meter);
 }

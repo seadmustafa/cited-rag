@@ -6,7 +6,9 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 **Working since phase 2:** `POST /api/documents`, `/api/jobs/{id}`, `DELETE /api/documents/{id}`, and `pages`, `versions`, `file` and `impact` under it. In `impact`, `testQuestions` is always 0 before phase 3.
 
-**Working since phase 4:** `POST /api/questions` in quick mode, with `follows`. Research answers `400` before phase 5. History, deleting a question and feedback come with the interface. `402` and `429` are not used yet: at its limit, an organisation always gets quotes.
+**Working since phase 4:** `POST /api/questions` in quick mode, with `follows`. History, deleting a question and feedback come with the interface. `402` and `429` are not used yet: at its limit, an organisation always gets quotes.
+
+**Working since phase 5:** `mode` set to `research`.
 
 ## Endpoints
 
@@ -109,7 +111,7 @@ The server also sends a comment line every second, which a client ignores. It is
 
 The `rewritten` event appears only for a follow-up. To search for the reader's own words, send the question again without `follows`.
 
-The `steps` event appears only in research. It carries the whole list each time, so a client never has to merge changes.
+The `steps` event appears only in research. It carries the whole list each time, so a client never has to merge changes. The search events that follow belong to the step that is `searching`, and each claim names its `step`. At the end, a planned step with `nothing` is a gap. A step with a `because` came from a reference, and finding nothing there is no gap.
 
 Rules for the client:
 

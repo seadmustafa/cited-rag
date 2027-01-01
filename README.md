@@ -4,7 +4,7 @@ Ask a question about your documents. Every claim in the answer leads to the page
 
 ![A question is asked, pages light up as they are searched, and a yellow stroke joins the answer to its source page](docs/images/demo.gif)
 
-> **Status: phase 4 of 9, answers with cited sources.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. It finds the best passages, sends them to Claude, and shows only sentences that come back with a source. Search is [measured](docs/08-evaluation.md#results). **The answers of the real model are not measured yet**, because that needs a paid key. The interface is still a prototype that runs in the browser on its own invented data. The plan is in [`docs/`](docs/README.md).
+> **Status: phase 5 of 9, research in several steps.** The API signs people in through Keycloak, enforces organisations, roles and groups in PostgreSQL, and turns PDF, Word and Markdown files into passages that know their place on the page. It finds the best passages, sends them to Claude, and shows only sentences that come back with a source. A hard question can be answered in up to six steps. Search is [measured](docs/08-evaluation.md#results). **The answers of the real model are not measured yet**, because that needs a paid key. The interface is still a prototype that runs in the browser on its own invented data. The plan is in [`docs/`](docs/README.md).
 
 ## What makes it different
 
@@ -61,6 +61,8 @@ Ask a question. The search and the answer arrive as events, one after the other:
 ```bash
 node keycloak/ask-as.mjs ines@halden.example /api/questions POST '{"question":"How often are the car deck sprinklers tested?"}'
 ```
+
+For a question that asks for several things, add `"mode":"research"`. The `steps` events show what is searched, and a step that ends with `nothing` is a gap.
 
 Without a key for Claude, the answer is the best passages, word for word. For written answers, put `ANTHROPIC_API_KEY=…` into a file named `.env` next to `compose.yaml`. Git ignores that file. Keys come from the [Claude Console](https://platform.claude.com/), and we expect a question to cost one or two cents.
 
@@ -131,7 +133,8 @@ In the web app, `npm test` checks retrieval, refusals, citations, research, foll
 | Answers in the API | From Claude, with a source for each claim. The best passages, word for word, without a key. Tested against a stand-in for Claude, not yet measured with the real one |
 | API: people, roles, groups, organisations, grants, log | Real, in PostgreSQL with row-level security. The interface does not use it yet |
 | The same screens in the interface | Work, in memory. Reloading the page resets them |
-| Research | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
+| Research in the interface | Real searches. The plan is written by hand for two questions, and others are split at commas and "and" |
+| Research in the API | Real: a plan, at most six steps, clause references and gaps. Without a key, the question is divided by a rule and passages are quoted. [Not yet shown to beat one search](docs/08-evaluation.md#research) |
 | Follow-ups in the interface | Rewritten by hand for eight. Others are joined to the question before |
 | API: uploading, versions, passages with positions, deletion | Real, for PDF, Word and Markdown. Scans are refused, because there is no text recognition |
 | Embeddings in the API | Real, from a local English model |
@@ -155,8 +158,8 @@ Planned stack: Java 25, Spring Boot, Spring AI, PostgreSQL with pgvector, Keyclo
 | **1. Foundation** | Organisations, roles, row-level security, log, CI |
 | **2. Ingestion** | PDF and DOCX files become passages with positions |
 | **3. Retrieval** | Hybrid search, re-ranking and the quality gate |
-| **4. Answers** | Cited claims from the model, or a refusal. Ready for review |
-| 5. Research | Several searches for one question |
+| **4. Answers** | Cited claims from the model, or a refusal. Waiting for its measurement |
+| **5. Research** | Several searches for one question. Ready for review |
 | 6. Reader interface | The reader side on the real API |
 | 7. Administration | People, documents, review, log, settings, organisations |
 | 8. Hardening | Threat tests, load tests, accessibility |

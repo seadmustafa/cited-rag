@@ -68,13 +68,6 @@ erDiagram
     text[] sources "names, not links"
     timestamptz at
   }
-  RESEARCH_STEP {
-    uuid run_id FK
-    int position
-    text question
-    text because
-    text state
-  }
   REVIEW_ITEM {
     uuid id PK
     uuid run_id FK
@@ -158,10 +151,12 @@ erDiagram
     text because "why it was quoted: unavailable, limit"
     text config_hash
     numeric cost
+    text mode "quick, research"
   }
   RUN_HIT {
     uuid run_id FK
     uuid passage_id FK
+    int research_step "0 with one search"
     text step "meaning, words, merged, reranked"
     int rank
     real score
@@ -169,8 +164,16 @@ erDiagram
   CLAIM {
     uuid run_id FK
     int position
+    int research_step "0 with one search"
     text mode "written, quoted"
     text body "empty when a document behind it is deleted"
+  }
+  RESEARCH_STEP {
+    uuid run_id FK
+    int number "1 to 6"
+    text question "the reader's words, or: Read clause 5"
+    text because "which clause led to it"
+    text state "found, quoted, nothing"
   }
   CLAIM_SOURCE {
     uuid run_id FK

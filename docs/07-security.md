@@ -124,7 +124,9 @@ Filtering after ranking would also hide the text, but it leaks in other ways: fe
 
 **Tested since phase 4:** T21, T22 for stored answers, the monthly limit of T8, and the parts of T3 and T11 that concern answers. The test is [`AnswersTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/AnswersTest.java).
 
-**Not yet measured for T4:** whether Claude follows a planted instruction. [Twelve attacks](../evaluation/attacks.json) are ready. They are worded politely enough that the flag at ingestion catches none of them, so all twelve reach the model and test the other defences. They need a [run with the real model](../evaluation/README.md#answers-from-the-real-model).
+**Tested since phase 5:** T15. A clause that refers to six others cannot lead past the sixth step, a reference never opens a passage that is hidden or flagged, and the planner's request holds the question alone. The test is [`ResearchTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/ResearchTest.java).
+
+**Not yet measured for T4:** whether Claude follows a planted instruction. [Twelve attacks](../evaluation/attacks.json) are ready. They are worded politely enough that the flag at ingestion catches none of them, so all twelve reach the model and test the other defences. The same twelve are ready for research mode. They need a [run with the real model](../evaluation/README.md#answers-from-the-real-model).
 
 **Not yet true for T6:** the parsers run inside the API, in their own thread with a time limit, but not in a separate process without network. A file that uses up the memory would stop the API. Phase 8 moves the worker into its own container.
 

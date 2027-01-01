@@ -627,7 +627,11 @@ components:
         id: { type: integer }
         question: { type: string }
         because: { type: string, description: Why an earlier finding added this step }
-        state: { enum: [waiting, searching, found, nothing] }
+        state:
+          enum: [waiting, searching, found, quoted, nothing]
+          description: >
+            A planned step that ends with `nothing` is a gap in the answer. `quoted` means that there are passages, but no model
+            has said whether they answer the question
     Role: { enum: [owner, auditor, admin] }
     Me:
       type: object

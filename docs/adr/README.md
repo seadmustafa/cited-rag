@@ -9,7 +9,7 @@ Each record says what was decided, what else was considered and what it costs.
 | [3](0003-api-citations.md) | Citations come from the Claude API, not from the prompt | Accepted in phase 4 |
 | [4](0004-reranker-by-measurement.md) | The re-ranker is chosen by measurement: a small local one | Accepted |
 | [5](0005-modular-monolith.md) | One application with modules, not microservices | Accepted |
-| [6](0006-bounded-research.md) | Research is a separate, bounded mode | Proposed |
+| [6](0006-bounded-research.md) | Research is a separate, bounded mode | Built in phase 5, decision open |
 | [7](0007-organisations-in-one-database.md) | Organisations share a database, separated by row-level security | Accepted |
 | [8](0008-roles-are-not-groups.md) | Roles say what you can do, groups say what you can read | Accepted |
 | [9](0009-keycloak-for-sign-in.md) | Keycloak signs people in, the application decides what they may do | Accepted |

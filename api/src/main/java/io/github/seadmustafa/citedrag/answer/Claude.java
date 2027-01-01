@@ -64,16 +64,11 @@ class Claude implements Writer {
   }
 
   @Override
-  public String rewrite(String question, List<String> before, Stop stop, Meter meter) {
-    var text = new StringBuilder("Earlier questions:\n");
-    before.forEach(b -> text.append("- ").append(oneLine(b)).append('\n'));
-    text.append("\nNew question:\n").append(oneLine(question));
+  public String reply(String task, String text, Stop stop, Meter meter) {
     var reply = new StringBuilder();
-    stream(Prompts.REWRITE, List.of(ContentBlockParam.ofText(TextBlockParam.builder().text(text.toString()).build())), stop, meter, 0, p -> reply.append(p.text()));
+    stream(task, List.of(ContentBlockParam.ofText(TextBlockParam.builder().text(text).build())), stop, meter, 0, p -> reply.append(p.text()));
     return reply.toString().strip();
   }
-
-  private static String oneLine(String text) { return text.replaceAll("\\s+", " ").strip(); }
 
   private void stream(String system, List<ContentBlockParam> content, Stop stop, Meter meter, int documents, Consumer<Piece> each) {
     if (client == null) throw new Unavailable("There is no key", null);

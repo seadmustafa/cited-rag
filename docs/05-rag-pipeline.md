@@ -161,7 +161,7 @@ Two consequences shape the design:
 
 The score of the re-ranker does not refuse, because phase 3 showed that [it does not work well enough](08-evaluation.md#when-to-refuse). A refusal shows the three nearest passages, all of which the reader may open.
 
-**What this loses.** A remark such as "the documents do not say who pays" has no source, so it is dropped as well. An answer to half a question does not yet say that the other half is missing. Research, in phase 5, lists gaps.
+**What this loses.** A remark such as "the documents do not say who pays" has no source, so it is dropped as well. So an answer to half a question does not say that the other half is missing. [Research](#several-searches-for-one-question) does.
 
 ```mermaid
 stateDiagram-v2
@@ -218,10 +218,14 @@ flowchart TB
 | Rule | Reason |
 | --- | --- |
 | The planner sees the question, never document text | Text in a document cannot steer it |
+| A plan has one to four questions, or it is thrown away | Cutting a longer plan would lose a part without a word |
+| Without a usable plan, the question is divided at commas and "and" | Works without a model, and [reaches as much](08-evaluation.md#research) on our questions |
 | Steps are plain questions | They go through the same permissions, gate and tests as any other |
-| Follow-ups come from fixed rules, starting with clause references | Easy to explain and to test |
+| A passage behind a claim that says "clause 5" adds the step "Read clause 5", in the same version of the same document | Easy to explain and to test. Nothing else in a document can add a step |
 | At most six steps | Cost and time have a ceiling |
-| Gaps are part of the answer | A partial answer must not look complete |
+| A planned step that finds nothing stays in the list as a gap | A partial answer must not look complete |
+| A quoted step says so, and is neither found nor a gap | Without a model, nobody has checked whether the quote answers |
+| What two steps find in the same words is shown once | The second time tells nothing new |
 | Claims are not merged into one summary | A summary would add sentences without a source |
 
 ## One index for each organisation

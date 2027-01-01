@@ -21,7 +21,7 @@ jobs:
         working-directory: api
       # Shown on the page of the run, also for a pull request from a fork.
       - if: always()
-        run: cat api/target/evaluation/report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat api/target/evaluation/report.md api/target/evaluation/research.md >> "$GITHUB_STEP_SUMMARY" || true
 
   web:
     name: Web

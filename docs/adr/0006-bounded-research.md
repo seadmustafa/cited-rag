@@ -1,6 +1,6 @@
 # ADR 6. Research is a separate, bounded mode
 
-**Status:** proposed. Replaces the earlier decision to leave multi-step search out of the first release.
+**Status:** accepted for building, in phase 5. Whether it ships is [still open](../08-evaluation.md#research). Replaces the earlier decision to leave multi-step search out of the first release.
 
 ## Context
 
@@ -23,4 +23,5 @@ Keep the fixed pipeline for ordinary questions. Add a **Research** mode that the
 - The planner returns questions, not queries, SQL or tool calls. A planted instruction can at most cause a useless search inside the reader's own permissions.
 - A step that finds nothing is shown as a gap. The answer never hides it.
 - Cost has a ceiling: a run costs at most about six ordinary questions.
-- Two-source questions have their own group in the evaluation. Research must beat a single search there, or it does not ship.
+- Cost has a second limit: each step sets its own cost aside, so a run stops paying when the organisation's month is used up. The steps that are left are quoted.
+- Questions that ask for several things have their own group in the evaluation. Research must beat a single search there, or it does not ship. Without a model we know that one search which reads 12 passages reaches as much on our small collection.

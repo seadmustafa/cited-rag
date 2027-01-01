@@ -80,5 +80,9 @@ check('Leo asks the same and gets nothing from the other organisation', leos.fin
 check('The auditor sees what Ines asked', ask('jonas@halden.example', '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', 'How often are the car deck sprinklers tested?']]);
 check('Mira sees only that she asked', ask(mira, '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', null]]);
 
+const inSteps = ask(ines, '/api/questions', 'POST', JSON.stringify({ question: 'How often are the sprinklers tested, and who do I call when I am ill?', mode: 'research' })).body;
+const steps = inSteps.filter((e) => e.type === 'steps').at(-1).steps;
+check('Research answers two things in steps', [steps.length >= 2 && steps.length <= 6, steps.every((s) => ['found', 'quoted', 'nothing'].includes(s.state)), inSteps.some((e) => e.type === 'claim' && e.step === 2 && /duty desk/.test(e.text))], [true, true, true]);
+
 check('Without a token there is no answer', (await fetch(`${process.env.API_URL ?? 'http://localhost:8080'}/api/me`)).status, 401);
 process.exit(failed ? 1 : 0);
