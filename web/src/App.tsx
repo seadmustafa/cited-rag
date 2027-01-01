@@ -1,12 +1,10 @@
-import { flushSync } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apply, areasFor, configOf, createInitialState, personOf, readableFor, arrive, citedPages, type Area, type Command, type State } from './access';
-import type { Session } from './auth';
-import { Account } from './components/Account';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { apply, areasFor, configOf, createInitialState, personOf, readableFor, roleNames, citedPages, type Area, type Command, type State } from './access';
+import { Account, Switch } from './components/Account';
 import { AskBar } from './components/AskBar';
-import { resolve } from './engine/followUp';
+import { nextFor, resolve } from './engine/followUp';
 import { Documents } from './components/Documents';
-import { Invitation, SignIn, Stopped } from './components/Enter';
+import { Invitation, SignIn } from './components/Enter';
 import { History } from './components/History';
 import { Log } from './components/Log';
 import type { ManageProps } from './components/Manage';
@@ -18,11 +16,13 @@ import { Reading } from './components/Reading';
 import { Review } from './components/Review';
 import { SearchStatus } from './components/SearchStatus';
 import { Settings } from './components/Settings';
-import { pageKey, Table } from './components/Table';
+import { Table } from './components/Table';
 import { examples } from './data/questions';
 import { pageCount, readablePages } from './engine';
 import { createLocalClient } from './engine/client';
-import { still } from './motion';
+import { localLibrary } from './engine/library';
+import { LibraryProvider } from './library';
+import { useOrigins, useView } from './useDesk';
 import { useSearch, type Search } from './useSearch';
 
 type View = 'ask' | 'history' | Area;
@@ -35,29 +35,18 @@ const screens: Record<Area, { name: string; Screen: (props: ManageProps) => Reac
   settings: { name: 'Settings', Screen: Settings },
   quality: { name: 'Quality', Screen: Quality },
 };
-const wantedView = () => location.hash.slice(1) as View;
 
-/** Decides which door to show: Keycloak's, the simulated one, an invitation, or none. */
-export function App({ session }: { session?: Session }) {
+/** The demo: invented people and documents, and a search that runs in the browser. The real one is {@link LiveApp}. */
+export function App() {
   const [state, setState] = useState(createInitialState);
   const [actorId, setActorId] = useState<string | null>(null);
   const [invited, setInvited] = useState<string | null>(null);
-  const [stranger, setStranger] = useState(false);
-
-  useEffect(() => {
-    if (!session || actorId) return;
-    const found = arrive(state, session.who);
-    if (!found) return setStranger(true);
-    setState(found.state);
-    setActorId(found.id);
-  }, [session]);
 
   const enter = (id: string) => {
     const p = personOf(state, id);
     history.replaceState(null, '', p.roles.includes('operator') ? '#organisations' : p.roles.includes('admin') ? '#people' : '#ask');
     setActorId(id);
   };
-  if (stranger) return <Stopped title="No organisation yet"><p className="enter-lead">Your account works, but it does not belong to an organisation here. Ask an administrator for an invitation.</p><p><button className="is-primary" onClick={session!.signOut}>Sign out</button></p></Stopped>;
   if (invited)
     return <Invitation state={state} personId={invited} onLeave={() => setInvited(null)} onAccept={(name) => {
       setState((s) => apply(s, invited, { do: 'accept', personId: invited, name }));
@@ -65,8 +54,8 @@ export function App({ session }: { session?: Session }) {
       setActorId(invited);
       setInvited(null);
     }} />;
-  if (!actorId) return session ? null : <SignIn state={state} onEnter={enter} />;
-  return <Desk state={state} setState={setState} actorId={actorId} setActorId={setActorId} session={session} openInvitation={session ? undefined : setInvited} signOut={() => (session ? session.signOut() : setActorId(null))} />;
+  if (!actorId) return <SignIn state={state} onEnter={enter} />;
+  return <Desk state={state} setState={setState} actorId={actorId} setActorId={setActorId} openInvitation={setInvited} signOut={() => setActorId(null)} />;
 }
 
 interface DeskProps {
@@ -74,17 +63,14 @@ interface DeskProps {
   setState: (change: (s: State) => State) => void;
   actorId: string;
   setActorId: (id: string) => void;
-  session?: Session;
-  openInvitation?: (id: string) => void;
+  openInvitation: (id: string) => void;
   signOut: () => void;
 }
 
-function Desk({ state, setState, actorId, setActorId, session, openInvitation, signOut }: DeskProps) {
-  const [view, setView] = useState<View>(wantedView() || 'ask');
+function Desk({ state, setState, actorId, setActorId, openInvitation, signOut }: DeskProps) {
   const [turns, setTurns] = useState<Search[]>([]);
   const [research, setResearch] = useState(false);
   const [open, setOpen] = useState<{ docId: string; page: number; from: DOMRect | null } | null>(null);
-  const origins = useRef(new Map<string, DOMRect>());
   const latest = useRef(state);
   latest.current = state;
 
@@ -92,12 +78,13 @@ function Desk({ state, setState, actorId, setActorId, session, openInvitation, s
   
   const client = useMemo(() => createLocalClient((id) => ({ readable: readableFor(latest.current, id), config: configOf(latest.current, personOf(latest.current, id).org) })), []);
   const { search, ask, clear: clearSearch, show } = useSearch(client, (s: Search) => {
+    if (s.trouble) return;
     const refused = !!s.refusal;
     setTurns((t) => [...t, s]);
     actAs(s.personId, {
       do: 'asked', question: s.question, refused,
       result: refused ? 'Refused' : s.research ? `Answered in ${s.steps.length} ${s.steps.length === 1 ? 'step' : 'steps'}` : 'Answered',
-      pages: citedPages(s.answer?.claims.map((c) => c.passageId) ?? []),
+      pages: citedPages(s.claims.flatMap((c) => c.passageIds)),
     });
   });
 
@@ -112,35 +99,18 @@ function Desk({ state, setState, actorId, setActorId, session, openInvitation, s
   const actor = personOf(state, actorId);
   const areas = areasFor(actor);
   const operator = actor.roles.includes('operator');
-  const allowed = useCallback((v: View) => (areas.includes(v as Area) || (v === 'history' && !operator) ? v : operator ? 'organisations' : 'ask'), [areas.join(), operator]);
+  const allowed = useCallback((v: string): View => (areas.includes(v as Area) || (v === 'history' && !operator) ? v as View : operator ? 'organisations' : 'ask'), [areas.join(), operator]);
 
-  useEffect(() => {
-    const go = () => { setView(allowed(wantedView())); scrollTo({ top: 0 }); };
-    // The marker under the menu slides to the new screen while the old one leaves.
-    const turn = () => ('startViewTransition' in document && !still() ? void document.startViewTransition(() => flushSync(go)) : go());
-    go();
-    addEventListener('hashchange', turn);
-    return () => removeEventListener('hashchange', turn);
-  }, [allowed]);
-
-  // Remember where the kept pages lie just before the table gives way to the reading view.
-  useEffect(() => {
-    if (search?.stage !== 'reranked' && search?.stage !== 'steps') return;
-    const measure = () => {
-      origins.current = new Map(search.kept.flatMap((id) => {
-        const el = document.querySelector(`[data-page="${pageKey(id)}"]`);
-        return el ? [[pageKey(id), el.getBoundingClientRect()] as const] : [];
-      }));
-    };
-    measure();
-    const timer = setTimeout(measure, 700);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const [view, setView] = useView(allowed);
+  const org = state.orgs.find((o) => o.id === actor.org);
+  const readable = readableFor(state, actorId);
+  const library = localLibrary(org?.id, readable);
+  const { origins, forget } = useOrigins(search, library.place);
 
   const start = useCallback((asked: string, { after, alone, several = research }: { /** The question this one follows. */ after?: string[]; /** Stays in the conversation without leaning on it. */ alone?: boolean; several?: boolean } = {}) => {
     setResearch(several);
     if (!after && !alone) setTurns([]);
-    origins.current = new Map();
+    forget();
     scrollTo({ top: 0 });
     void ask(after ? resolve(asked, after) : asked, actorId, several, { asked });
   }, [ask, actorId, research]);
@@ -161,15 +131,16 @@ function Desk({ state, setState, actorId, setActorId, session, openInvitation, s
     }
   };
 
-  const org = state.orgs.find((o) => o.id === actor.org);
-  const readable = readableFor(state, actorId);
   const withheld = org ? pageCount(org.id) - readablePages(readable) : 0;
   const tries = examples[org?.id ?? ''];
   const reading = view === 'ask' && search?.stage === 'done';
   const Screen = view === 'ask' || view === 'history' ? null : screens[view].Screen;
   const live = actor.active && !!org?.active;
 
+  const roles = actor.roles.map((r) => roleNames[r]).join(', ') || 'Reader';
+
   return (
+    <LibraryProvider value={library}>
     <div className={`app${reading ? ' is-reading' : ''}`}>
       <nav className="bar">
         <span className="name">Cited RAG</span>
@@ -178,16 +149,20 @@ function Desk({ state, setState, actorId, setActorId, session, openInvitation, s
           {!operator && live && <a href="#history" aria-current={view === 'history' ? 'page' : undefined}>History</a>}
           {areas.map((a) => <a key={a} href={`#${a}`} aria-current={view === a ? 'page' : undefined}>{screens[a].name}</a>)}
         </div>
-        <Account state={state} actorId={actorId} onSwitch={session ? undefined : signIn} onSignOut={signOut} onAccount={session?.account} />
+        <Account name={actor.name} email={actor.email} org={org?.name} status={actor.active ? roles : 'Suspended'} roles={roles} groups={state.groups.filter((g) => actor.groups.includes(g.id)).map((g) => g.name)} onSignOut={signOut}>
+          {(close) => <Switch state={state} actorId={actorId} onSwitch={(id) => { close(); signIn(id); }} />}
+        </Account>
       </nav>
 
       {Screen ? <Screen key={actorId} state={state} actorId={actorId} act={act} openInvitation={openInvitation} /> : view === 'history' && live ? (
         <History key={actorId} state={state} actorId={actorId} act={act} onAsk={(q) => { location.hash = 'ask'; start(q, { several: false }); }} />
       ) : reading ? (
-        <Reading key={search.id} search={search} origins={origins.current} turns={turns} onTurn={(t) => { origins.current = new Map(); show(t); }} onAsk={(q) => start(q, { after: [...turns.filter((t) => t !== search).map((t) => t.question), search.question] })} onAlone={() => start(search.asked, { alone: true })} onWrong={() => act({ do: 'rateWrong', question: search.question })} research={research} onMode={setResearch} />
+        <Reading key={search.id} search={search} origins={origins.current} turns={turns} onTurn={(t) => { forget(); show(t); }} onAsk={(q) => start(q, { after: [...turns.filter((t) => t !== search).map((t) => t.question), search.question] })}
+          next={search.refusal ? [] : nextFor([...turns.map((t) => t.question), search.question]).filter((q) => !turns.some((t) => t.asked === q))}
+          onAlone={() => start(search.asked, { alone: true })} onAgain={() => start(search.question)} onWrong={() => act({ do: 'rateWrong', question: search.question })} research={research} onMode={setResearch} />
       ) : (
         <main className="library">
-          {search ? <SearchStatus search={search} org={org!.id} readable={readable} onSkip={() => ask(search.question, search.personId, search.research, { pace: 0, asked: search.asked })} /> : (
+          {search ? <SearchStatus search={search} outOf={pageCount(org!.id)} onSkip={() => ask(search.question, search.personId, search.research, { pace: 0, asked: search.asked })} onRead={() => {}} onAgain={() => start(search.question)} /> : (
             <div className="intro">
               <h1>{!actor.active ? 'This account is suspended' : !org?.active ? `${org?.name} is suspended` : `Ask the documents of ${org.name}`}</h1>
               {actor.active && org?.active && <>
@@ -196,15 +171,16 @@ function Desk({ state, setState, actorId, setActorId, session, openInvitation, s
               </>}
             </div>
           )}
-          {org && <Table org={org.id} readable={readable} search={search} onOpen={(docId, page, from) => !search && setOpen({ docId, page, from })} />}
+          {org && <Table search={search} onOpen={(docId, page, from) => !search && setOpen({ docId, page, from })} />}
           <div className="demo">
             <p>A demo with invented companies and documents. {withheld > 0 && `${withheld === 1 ? 'One page is' : `${withheld} pages are`} withheld from ${actor.name}, shown here face down. A real reader would not be told.`}</p>
-            {!session && actorId === 'ines' && !search && <p>There is more behind other accounts: <button onClick={() => signIn('mira')}>administrator</button>, <button onClick={() => signIn('tomas')}>document owner</button>, <button onClick={() => signIn('jonas')}>auditor</button>, <button onClick={() => signIn('sami')}>platform operator</button>.</p>}
+            {actorId === 'ines' && !search && <p>There is more behind other accounts: <button onClick={() => signIn('mira')}>administrator</button>, <button onClick={() => signIn('tomas')}>document owner</button>, <button onClick={() => signIn('jonas')}>auditor</button>, <button onClick={() => signIn('sami')}>platform operator</button>.</p>}
           </div>
         </main>
       )}
 
       {open && <PageDialog {...open} onTurn={(page) => setOpen({ ...open, page, from: null })} onClose={() => setOpen(null)} />}
     </div>
+    </LibraryProvider>
   );
 }

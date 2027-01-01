@@ -31,8 +31,8 @@ describe('permissions', () => {
   it('never ranks a page the reader may not open', () => expect(countLeaks(golden, state.people.map((p) => can(p.id))).leaks).toBe(0));
   it('gives a deck officer no charter answer', async () => {
     const events = await ask('Who pays for the fuel if we cancel the charter?', 'ines');
-    const cited = events.flatMap((e) => (e.type === 'answer' ? e.claims : []));
-    expect(cited.every((c) => can('ines').has(passageById.get(c.passageId)!.docId))).toBe(true);
+    const cited = events.flatMap((e) => (e.type === 'claim' ? e.passageIds : []));
+    expect(cited.every((id) => can('ines').has(passageById.get(id)!.docId))).toBe(true);
     expect(events.some((e) => e.type === 'refusal')).toBe(true);
   });
 });
@@ -42,8 +42,7 @@ describe('citations', () => {
     for (const w of written.filter((x) => x.claims.length)) {
       const events = await ask(w.question, 'tomas');
       const kept = events.flatMap((e) => (e.type === 'reranked' ? e.kept : []));
-      const answer = events.find((e) => e.type === 'answer');
-      expect(answer, w.question).toBeDefined();
+      expect(events.filter((e) => e.type === 'claim'), w.question).toHaveLength(w.claims.length);
       for (const c of w.claims) {
         expect(passageById.has(c.passageId)).toBe(true);
         expect(kept).toContain(c.passageId);
@@ -65,7 +64,7 @@ describe('ready-made follow-ups', () => {
     const unanswered: string[] = [];
     for (const f of followUps) {
       const events = await ask(f.means, /charter|vessel/.test(f.means) ? 'ruth' : 'ines');
-      if (!events.some((e) => e.type === 'answer')) unanswered.push(f.asked);
+      if (!events.some((e) => e.type === 'claim')) unanswered.push(f.asked);
     }
     expect(unanswered).toEqual([]);
   });

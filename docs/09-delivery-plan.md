@@ -22,9 +22,9 @@ flowchart LR
   classDef done fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef next fill:#64182a,stroke:#64182a,color:#fff
   classDef later fill:#fff,stroke:#64182a,color:#1d1316
-  class P0,P1,P2,P3 done
-  class P4 next
-  class P5,P6,P7,P8,P9 later
+  class P0,P1,P2,P3,P4,P5 done
+  class P6 next
+  class P7,P8,P9 later
 ```
 
 | Phase | Outcome a visitor can see | Size | Requirements |
@@ -32,10 +32,10 @@ flowchart LR
 | 0. Design | A clickable prototype of every screen, sign-in through Keycloak, and this plan | **Ready for review** | R21 |
 | 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 25, **done** | R5, R12, R13, R16, R21 |
 | 2. Ingestion | Upload a PDF and get its passages with their place on the page | 23, **done** | R1, R11, R15, R24 |
-| 3. Retrieval | Real quality numbers, enforced by CI | 26, **ready for review** | R2, R5, R8, R12 |
-| 4. Answers | Ask by API and get cited claims or a refusal | 29 | R3, R6, R7, R20, R23 |
-| 5. Research | A hard question, answered in visible steps | 14 | R17 |
-| 6. Reader interface | The prototype's reader side, on real documents | 24 | R4, R9, R10, R23, R25 |
+| 3. Retrieval | Real quality numbers, enforced by CI | 26, **done** | R2, R5, R8, R12 |
+| 4. Answers | Ask by API and get cited claims or a refusal | 29, **built, not measured** | R3, R6, R7, R20, R23 |
+| 5. Research | A hard question, answered in visible steps | 14, **built, not measured** | R17 |
+| 6. Reader interface | The prototype's reader side, on real documents | 24, **ready for review** | R4, R9, R10, R23, R25 |
 | 7. Administration | People, documents, review, log, settings and organisations | 35 | R13 to R16, R18 to R20, R22, R24 |
 | 8. Hardening | Security tests, load numbers, accessibility report | 29 | R7 |
 | 9. Launch | A public demo, a video and an article | 13 | |
@@ -86,7 +86,7 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 
 - **MinIO is not in the compose file.** Its open-source edition has [reached its end of life](https://www.docker.com/blog/minio-end-of-life-how-to-stay-patched-and-audit-ready-with-docker-els/). Task 2.2 is the first to store a file, so it chooses the replacement.
 - **Only rules with something to act on were moved.** Those for people, grants and organisations are on the server. Those for publishing, deleting, inviting, reviewing and settings come with the tables and screens they need.
-- **The interface still uses its own data.** That was always phase 6. `keycloak/ask-as.mjs` shows the server's answers until then.
+- **The interface still used its own data.** That was always phase 6.
 
 ### Phase 2. Ingestion
 
@@ -110,8 +110,6 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 - **Word and Markdown get a reading copy.** They have no fixed pages, so we set them as a PDF. The stroke needs a place to land.
 - **"Claims" in 2.8 and test questions in the impact wait** for the tables of phases 3 and 4.
 - **The parser is not isolated yet.** It has limits for size, pages and time, but shares a process with the API. Task 8.8 is new.
-
-The interface does not show any of this before phase 6.
 
 ### Phase 3. Retrieval and quality gate
 
@@ -191,6 +189,14 @@ The interface does not show any of this before phase 6.
 | 6.9 | Conversation with follow-ups on the real stream | 2 | 4.9, 6.3 |
 
 **Done when** the example questions work end to end on real files, the stroke lands on the right lines at every width, and lost connections are handled.
+
+**State: ready for review.** [Ten browser tests](../web/e2e/reader.test.mjs) cover those conditions, on the packaged app with real sign-ins. Good to know:
+
+- **Without a key the browser shows quotes.** Claims with several sources, and written answers, were tested with a prepared stream.
+- **The API sends one event more.** `passages` says where each passage is, so pages can light up while the search runs.
+- **A whole PDF is fetched to show one page.** That is fine for the demo files. Long documents need loading in parts, which belongs to phase 8.
+- **The screens for administration are not in the real app yet.** They stay in the demo until phase 7 gives them an API. Uploading a document still needs the terminal.
+- **A mark for a wrong answer is stored and waits.** The review queue is task 7.4.
 
 ### Phase 7. Administration
 

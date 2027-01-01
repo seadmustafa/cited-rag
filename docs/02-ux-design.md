@@ -1,6 +1,6 @@
 # 2. UX design
 
-The prototype in [`web/`](../web) is the reference for this page. Run it and compare.
+The demo in [`web/`](../web) shows every screen on this page. Asking, reading, history and comparing versions also run on the real API since phase 6. They share their components with the demo.
 
 ## The idea
 
@@ -269,8 +269,10 @@ Rules:
 | Suspended account or organisation | One sentence, all pages face down |
 | No test questions yet | How to get the first ones |
 | Over the spending limit *(phase 7)* | Quotes instead of written answers, with the reason |
-| Connection lost *(phase 6)* | Claims already received stay, with a retry |
-| Model unavailable *(phase 6)* | The best passages, quoted, with a note |
+| Connection lost | Claims already received stay, with a retry. Silence for 15 seconds counts as lost |
+| Sign-in ended while reading | The page stays as it is, with a button to sign in again |
+| A page that will not load | The reason on the sheet, and its passages as plain text |
+| Model unavailable | The best passages, quoted, with a note |
 
 ## Accessibility
 

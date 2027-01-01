@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, areasFor, arrive, historyOf, createInitialState, personOf, questionsOf, readableFor, refuse, visibleLog, type Command } from './access';
+import { apply, areasFor, historyOf, createInitialState, personOf, questionsOf, readableFor, refuse, visibleLog, type Command } from './access';
 import { golden, runGate } from './engine/evaluate';
 import { defaults, docById, isAnswerable, oldVersions, passageById, passages, putInIndex, removeFromIndex, retrieve } from './engine';
 import { compare } from './engine/diff';
@@ -89,7 +89,7 @@ describe('research', () => {
   });
   it('keeps every step inside the reader’s permissions', () => {
     for (const p of s.people) for (const plan of plans)
-      for (const e of go(plan.question, p.id)) if (e.type === 'steps') for (const id of e.kept) expect(readableFor(s, p.id).has(passageById.get(id)!.docId)).toBe(true);
+      for (const e of go(plan.question, p.id)) if (e.type === 'claim') for (const id of e.passageIds) expect(readableFor(s, p.id).has(passageById.get(id)!.docId)).toBe(true);
     expect(last(go(plans[1].question, 'tomas')).steps[1].state).toBe('nothing');
   });
   it('stops at the step limit', () => expect(planFor('a1, b2, c3, d4, e5, f6, g7, h8').length).toBeLessThanOrEqual(MAX_STEPS));
@@ -126,32 +126,13 @@ it('hides what people asked from administrators', () => {
 });
 
 describe('signing in', () => {
-  const who = { email: 'kari@halden.example', name: 'Kari Lie', org: 'halden', roles: [] as string[] };
-  it('matches a known person by e-mail and ignores the roles in the token', () => {
-    const found = arrive(s, { email: 'INES@halden.example', name: 'x', org: 'halden', roles: ['admin'] })!;
-    expect(found.id).toBe('ines');
-    expect(personOf(found.state, 'ines').roles).toEqual([]);
-  });
-  it('gives a new person the first group and the roles from the token', () => {
-    const { state, id } = arrive(s, { ...who, roles: ['owner', 'operator'] })!;
-    expect(personOf(state, id)).toMatchObject({ org: 'halden', roles: ['owner'], groups: ['staff'] });
-  });
-  it('never combines administrator and auditor', () => {
-    const { state, id } = arrive(s, { ...who, roles: ['auditor', 'admin'] })!;
-    expect(personOf(state, id).roles).toEqual(['admin']);
-  });
-  it('turns away a person without an organisation, or from another one', () => {
-    expect(arrive(s, { ...who, org: null })).toBeNull();
-    expect(arrive(s, { ...who, org: 'elsewhere', roles: ['admin'] })).toBeNull();
-    expect(arrive(s, { ...who, email: 'ines@halden.example', org: 'brygga' })).toBeNull();
-  });
+  const who = { email: 'kari@halden.example' };
   it('an invitation can be accepted by the invited person only', () => {
     const n = run('mira', { do: 'invite', name: 'Kari Lie', email: who.email, job: 'Mate', groups: ['staff'] });
     const id = n.people.at(-1)!.id;
     expect(readableFor(n, id).size).toBe(0);
     expect(refuse(n, 'ines', { do: 'accept', personId: id, name: 'x' })).toBeTruthy();
     expect(readableFor(apply(n, id, { do: 'accept', personId: id, name: 'Kari Lie' }), id).has('handbook')).toBe(true);
-    expect(readableFor(arrive(n, who)!.state, id).has('handbook')).toBe(true);
     expect(refuse(n, 'mira', { do: 'invite', name: 'k', email: who.email, job: 'x', groups: ['staff'] })).toMatch(/already/);
   });
 });

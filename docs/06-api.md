@@ -6,9 +6,11 @@ The draft contract is [`api/openapi.yaml`](api/openapi.yaml). This page explains
 
 **Working since phase 2:** `POST /api/documents`, `/api/jobs/{id}`, `DELETE /api/documents/{id}`, and `pages`, `versions`, `file` and `impact` under it. In `impact`, `testQuestions` is always 0 before phase 3.
 
-**Working since phase 4:** `POST /api/questions` in quick mode, with `follows`. History, deleting a question and feedback come with the interface. `402` and `429` are not used yet: at its limit, an organisation always gets quotes.
+**Working since phase 4:** `POST /api/questions` in quick mode, with `follows`. `402` and `429` are not used yet: at its limit, an organisation always gets quotes.
 
 **Working since phase 5:** `mode` set to `research`.
+
+**Working since phase 6:** `GET /api/questions`, `DELETE /api/questions/{id}`, its `feedback`, `GET /api/documents/{id}/changes`, and `version` on `file`. A `passages` event in the stream. An answer marked as wrong is stored, and the review in phase 7 will read it.
 
 ## Endpoints
 
@@ -89,6 +91,9 @@ data: {"runId":"0199…","readablePages":14}
 event: rewritten
 data: {"question":"How soon is a refund paid?"}
 
+event: passages
+data: {"passages":[{"id":"…","documentId":"…","title":"MV Skarven Technical Manual","version":2,"page":3,"heading":"6.1 Car deck sprinklers"}]}
+
 event: meaning
 data: {"hits":[{"passageId":"…","rank":1,"score":0.83}]}
 
@@ -111,26 +116,22 @@ The server also sends a comment line every second, which a client ignores. It is
 
 The `rewritten` event appears only for a follow-up. To search for the reader's own words, send the question again without `follows`.
 
+The `passages` event says where passages are. Each passage is announced once, before the first event that names it, so a client can light up a page without asking again. It can come between any two of the events in the diagram.
+
 The `steps` event appears only in research. It carries the whole list each time, so a client never has to merge changes. The search events that follow belong to the step that is `searching`, and each claim names its `step`. At the end, a planned step with `nothing` is a gap. A step with a `because` came from a reference, and finding nothing there is no gap.
 
 Rules for the client:
 
 - Ignore event names it does not know, so the server can add some.
+- Treat a few seconds without even a comment line as a lost connection.
 - Keep the claims already shown if the connection drops. Asking again starts a new run.
-- `scope` carries only what the reader can open. The number of withheld pages is never sent. The prototype shows it because it is a demo.
+- `scope` carries only what the reader can open. The number of withheld pages is never sent. The demo shows it because it is a demo.
 
-### Changes from the prototype
+### Two clients
 
-The prototype defines its events in [`web/src/engine/types.ts`](../web/src/engine/types.ts). Four things change when the real API arrives:
+The interface talks to a `RagClient`. The [HTTP version](../web/src/api/client.ts) reads this stream. The [local version](../web/src/engine/client.ts) gives the same events from a small engine in the page, so the demo works without a server. Everything above them is shared.
 
-| Prototype | API |
-| --- | --- |
-| One `answer` event with all claims | One `claim` event for each claim, as it is ready |
-| `passageId`, one source for a claim | `passageIds`, one or more |
-| The follow-up is rewritten in the browser | The server does it and sends `rewritten` |
-| Research shows one summary event for each step | The full set of search events for each step |
-
-The interface talks to a `RagClient`. Phase 6 adds an HTTP version of it next to the local one, so the demo keeps working without a server.
+The demo's events carry one thing more: a `note`, which says how many pages were withheld and which passage looked like an instruction. The API never sends the first. The second is in `suspicious` on the passage.
 
 ## Errors
 

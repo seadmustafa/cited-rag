@@ -66,6 +66,7 @@ erDiagram
     text text
     text result
     text[] sources "names, not links"
+    uuid run_id "to empty the words when the question is deleted"
     timestamptz at
   }
   REVIEW_ITEM {
@@ -152,6 +153,7 @@ erDiagram
     text config_hash
     numeric cost
     text mode "quick, research"
+    timestamptz marked_wrong_at
   }
   RUN_HIT {
     uuid run_id FK
@@ -287,7 +289,7 @@ A *restrictive* policy must hold in addition to the others. Adding a generous po
 | `app_reader` | What the policies allow. Owns nothing, cannot bypass them | The API, for every request |
 | `app_ingest` | Write documents and passages in the organisation of its job. Cannot see people, change grants or delete a document | The worker |
 | `app_definer` | Look past row security. Nobody can sign in as it | A few functions and views with a fixed, narrow answer |
-| `app_log` | Add a log entry, and nothing else. Nobody can sign in as it | One function, `audit_record` |
+| `app_log` | Add a log entry, and empty the words of a question its reader has deleted. Nobody can sign in as it | Two functions, `audit_record` and `audit_question`, and the trigger `forget_question` |
 
 Each request opens a transaction, finds the person, and sets `app.user_id` and `app.org_id` for that transaction only. A pooled connection cannot carry one person's rights to the next. If a setting is missing, nothing matches and the search is empty.
 
@@ -299,7 +301,7 @@ A log entry takes its author from the transaction, so no caller can write somebo
 
 **What this does not stop.** The API tells the database who is asking. Code that runs inside the API can name another person, so the settings protect against forgotten filters and wrong queries, not against someone who controls the API.
 
-`page`, `passage_box` and `document_version` follow the same pattern. `question_run`, `run_hit` and `claim` will, when their phases add them.
+`page`, `passage_box` and `document_version` follow the same pattern. `question_run`, `run_hit` and `claim` belong to the person who asked.
 
 ## How long things are kept
 

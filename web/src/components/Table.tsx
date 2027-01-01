@@ -1,16 +1,14 @@
 import { useMemo, type CSSProperties } from 'react';
-import { docs } from '../data/corpus';
-import { passageById } from '../engine';
-import type { Readable } from '../engine/types';
+import { pageKey, useLibrary, type Mark, type Paper } from '../library';
 import type { Search } from '../useSearch';
-import { Page, type Mark } from './Page';
 
 interface Props {
-  org: string;
-  readable: Readable;
   search: Search | null;
   onOpen: (docId: string, page: number, from: DOMRect) => void;
 }
+
+/** A large library does not fit on a table. What a search finds always gets a place. */
+const MOST_PAGES = 5, MOST_PAPERS = 24;
 
 /** Which passages carry which ink at this moment of the search. */
 export function marksFor(search: Search | null): Map<string, Mark> {
@@ -26,26 +24,30 @@ export function marksFor(search: Search | null): Map<string, Mark> {
   return marks;
 }
 
-export const pageKey = (id: string) => {
-  const p = passageById.get(id)!;
-  return `${p.docId}-${p.page}`;
-};
+/** The pages of one document that lie on the table: the found ones, and the first ones while there is room. */
+export function laidOut(pages: number, found: number[]): number[] {
+  const some = new Set(found.filter((n) => n <= pages).slice(0, MOST_PAGES));
+  for (let n = 1; n <= pages && some.size < MOST_PAGES; n++) some.add(n);
+  return [...some].sort((a, b) => a - b);
+}
 
-export function Table({ org, readable, search, onOpen }: Props) {
+export function Table({ search, onOpen }: Props) {
+  const { papers, place, Sheet } = useLibrary();
   const marks = useMemo(() => marksFor(search), [search]);
-  const lit = new Set([...marks.keys()].map(pageKey));
-  const kept = [...new Set(search?.stage === 'steps' || search?.stage === 'reranked' || search?.stage === 'done' ? search.kept.map(pageKey) : [])];
-  const busy = lit.size > 0;
+  const at = (id: string) => { const p = place(id); return p ? [p] : []; };
+  const lit = new Set([...marks.keys()].flatMap(at).map(pageKey));
+  const keeps = search?.stage === 'steps' || search?.stage === 'reranked' || search?.stage === 'done';
+  const kept = [...new Set(keeps ? search.kept.flatMap(at).map(pageKey) : [])];
+  const found = (d: Paper) => [...kept, ...lit].filter((k) => k.startsWith(`${d.id}-`)).map((k) => Number(k.slice(d.id.length + 1)));
+  const shown = papers.length <= MOST_PAPERS ? papers : [...papers].sort((a, b) => Number(found(b).length > 0) - Number(found(a).length > 0)).slice(0, MOST_PAPERS);
 
   return (
-    <div className={`table${busy ? ' is-busy' : ''}`}>
-      {docs.filter((doc) => doc.org === org).map((doc, d) => {
-        const open = readable.has(doc.id);
-        return (
-          <figure key={doc.id} className={`fan${open ? '' : ' is-closed'}`}>
+    <>
+      <div className={`table${lit.size > 0 ? ' is-busy' : ''}`}>
+        {shown.map((doc, d) => (
+          <figure key={doc.id} className={`fan${doc.open ? '' : ' is-closed'}`}>
             <div className="fan-pages">
-              {doc.pages.map((_, i) => {
-                const page = i + 1;
+              {laidOut(doc.pages, found(doc)).map((page, i) => {
                 const key = `${doc.id}-${page}`;
                 const rank = kept.indexOf(key) + 1;
                 const tilt = ((d * 7 + i * 5) % 5) - 2;
@@ -55,12 +57,12 @@ export function Table({ org, readable, search, onOpen }: Props) {
                     data-page={key}
                     className={`leaf${lit.has(key) ? ' is-lit' : ''}${rank ? ' is-kept' : ''}`}
                     style={{ '--tilt': `${tilt * 0.7}deg`, '--i': i, '--d': d } as CSSProperties}
-                    disabled={!open}
-                    aria-label={open ? `Open ${doc.short}, page ${page}` : `${doc.short}, page ${page}, withheld`}
+                    disabled={!doc.open}
+                    aria-label={doc.open ? `Open ${doc.short}, page ${page}` : `${doc.short}, page ${page}, withheld`}
                     onClick={(e) => onOpen(doc.id, page, e.currentTarget.getBoundingClientRect())}
                   >
                     <span className="leaf-turn">
-                      <span className="leaf-front" aria-hidden="true"><Page docId={doc.id} page={page} marks={marks} /></span>
+                      <span className="leaf-front" aria-hidden="true"><Sheet docId={doc.id} page={page} version={doc.version} marks={marks} small /></span>
                       <span className="leaf-back" aria-hidden="true" />
                     </span>
                     {rank > 0 && <b className="rank">{rank}</b>}
@@ -68,10 +70,11 @@ export function Table({ org, readable, search, onOpen }: Props) {
                 );
               })}
             </div>
-            <figcaption>{doc.short}{!open && <span>Withheld</span>}</figcaption>
+            <figcaption>{doc.short}{!doc.open && <span>Withheld</span>}{doc.pages > MOST_PAGES && <span>{doc.pages} pages</span>}</figcaption>
           </figure>
-        );
-      })}
-    </div>
+        ))}
+      </div>
+      {shown.length < papers.length && <p className="more">{papers.length - shown.length} more documents are searched too.</p>}
+    </>
   );
 }

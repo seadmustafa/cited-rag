@@ -1,3 +1,5 @@
+import type { components } from '../api/schema';
+
 /** The documents one person may open. Decided before a search, never after. */
 export type Readable = ReadonlySet<string>;
 
@@ -36,6 +38,7 @@ export interface Ranked {
   score: number;
 }
 
+/** A sentence of the demo with its one source. */
 export interface Claim {
   /** In research, the step that found it. */
   step?: number;
@@ -44,13 +47,7 @@ export interface Claim {
 }
 
 /** One search inside a research run. */
-export interface Step {
-  id: number;
-  question: string;
-  /** Set when an earlier finding led here, such as a clause that names another clause. */
-  because?: string;
-  state: 'waiting' | 'searching' | 'found' | 'nothing';
-}
+export type Step = components['schemas']['Step'];
 
 export interface Trace {
   meaning: Ranked[];
@@ -60,19 +57,10 @@ export interface Trace {
 }
 
 /**
- * What the interface needs from a backend. The Spring service will send the
- * same events over SSE, so only the client behind this contract changes.
+ * What the interface needs from a backend: the event stream of docs/api/openapi.yaml.
+ * Two clients send it. One asks the API, the other runs in the browser for the demo.
  */
-export type RagEvent =
-  | { type: 'scope'; readablePages: number }
-  | { type: 'meaning'; hits: Ranked[] }
-  | { type: 'words'; hits: Ranked[] }
-  | { type: 'merged'; hits: Ranked[] }
-  | { type: 'reranked'; hits: Ranked[]; kept: string[] }
-  | { type: 'steps'; steps: Step[]; trace?: Trace; kept: string[] }
-  | { type: 'answer'; claims: Claim[]; note?: string; mode: 'written' | 'quoted' | 'research' }
-  | { type: 'refusal'; reason: string; nearest: string[] }
-  | { type: 'done' };
+export type RagEvent = components['schemas']['Event'] | { /** Only in the demo: a remark written ahead of time. */ type: 'note'; text: string };
 
 /** Search settings an administrator can change. */
 export interface Config {
@@ -91,6 +79,8 @@ export interface AskOptions {
   pace: number;
   /** Lets the pipeline split the question and search several times. */
   research?: boolean;
+  /** The run this question follows. The demo completes a follow-up before it asks. */
+  follows?: string;
 }
 
 export interface RagClient {

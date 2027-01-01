@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Where an element rests in the layout. An entry animation moves what is seen, not this. */
-function rest(el: HTMLElement) {
+export function rest(el: HTMLElement) {
   let [left, top] = [0, 0];
   for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) { left += e.offsetLeft; top += e.offsetTop; }
   const [width, height] = [el.offsetWidth, el.offsetHeight];

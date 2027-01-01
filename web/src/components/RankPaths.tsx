@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { docById, passageById } from '../engine';
 import type { Trace } from '../engine/types';
+import { useLibrary } from '../library';
 
 const columns: [keyof Trace, string][] = [['words', 'Words'], ['meaning', 'Meaning'], ['merged', 'Merged'], ['reranked', 'Re-ranked']];
 const ROW = 38;
 
 /** Follows each passage through the four lists. The cited ones are drawn heavy. */
 export function RankPaths({ trace, kept }: { trace: Trace; kept: string[] }) {
+  const { papers, place } = useLibrary();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -38,13 +39,13 @@ export function RankPaths({ trace, kept }: { trace: Trace; kept: string[] }) {
               const m = (x(q.i) + x(p.i)) / 2;
               return `C${m} ${y(q.rank)} ${m} ${y(p.rank)} ${x(p.i)} ${y(p.rank)}`;
             }).join('');
-            const p = passageById.get(id)!;
+            const p = place(id);
             const rank = ids.indexOf(id);
             return (
               <g key={id} className={kept.includes(id) ? 'is-cited' : ''}>
                 <path d={d} pathLength={1} />
                 {points.map((pt) => <g key={pt.i}><circle cx={x(pt.i)} cy={y(pt.rank)} r="11" /><text x={x(pt.i)} y={y(pt.rank) + 4.5} textAnchor="middle" className="n">{pt.rank + 1}</text></g>)}
-                <foreignObject x={x(3) + 20} y={y(rank) - 18} width={labels} height="36"><div className="lab"><b>{p.heading}</b><span>{docById.get(p.docId)!.short}</span></div></foreignObject>
+                <foreignObject x={x(3) + 20} y={y(rank) - 18} width={labels} height="36"><div className="lab"><b>{p?.heading || p?.title}</b><span>{papers.find((d) => d.id === p?.docId)?.short ?? p?.title}</span></div></foreignObject>
               </g>
             );
           })}

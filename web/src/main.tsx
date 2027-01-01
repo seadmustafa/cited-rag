@@ -9,16 +9,18 @@ import './styles/reading.css';
 import './styles/quality.css';
 import './styles/manage.css';
 import './styles/account.css';
+import './styles/live.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { keycloakUrl, signInWithKeycloak } from './auth';
 import { Stopped } from './components/Enter';
 
 const root = createRoot(document.getElementById('root')!);
 
-if (import.meta.env.VITE_KEYCLOAK_URL)
-  signInWithKeycloak(() => location.reload()).then(
-    (session) => root.render(<App session={session} />),
+// The demo is built without any of this, so that it stays one small file.
+if (import.meta.env.MODE === 'keycloak') {
+  const [{ keycloakUrl, signInWithKeycloak }, { LiveApp }] = await Promise.all([import('./auth'), import('./live/LiveApp')]);
+  signInWithKeycloak().then(
+    (session) => root.render(<LiveApp session={session} />),
     () => root.render(
       <Stopped title="Keycloak does not answer">
         <p className="enter-lead">Nothing useful came back from {keycloakUrl}. Start it with <code>docker compose up</code>, then try again.</p>
@@ -26,4 +28,4 @@ if (import.meta.env.VITE_KEYCLOAK_URL)
       </Stopped>,
     ),
   );
-else root.render(<App />);
+} else root.render(<App />);

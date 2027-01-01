@@ -161,7 +161,7 @@ sequenceDiagram
 
 **The token introduces a person. The application's own record decides what they may do.** So a changed role or group applies to the next request, without waiting for a token to expire. See [ADR 9](adr/0009-keycloak-for-sign-in.md).
 
-All steps work with `docker compose up`. The interface itself still does its own matching in the browser and does not call the API before phase 6. [`keycloak/ask-as.mjs`](../keycloak/ask-as.mjs) makes the whole journey from a terminal.
+All steps work with `docker compose up`. The web server passes `/api` on to the API, so the browser sees one address and needs no permission for a second one. [`keycloak/ask-as.mjs`](../keycloak/ask-as.mjs) makes the same journey from a terminal.
 
 ### From invitation to first question
 

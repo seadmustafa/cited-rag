@@ -1,16 +1,7 @@
 import type { CSSProperties } from 'react';
 import { docById, passageById, passageId } from '../engine';
 import type { Block } from '../engine/types';
-
-export type Mark = 'meaning' | 'words' | 'both' | 'cited';
-
-interface Props {
-  docId: string;
-  page: number;
-  marks?: Map<string, Mark>;
-  /** The passage the reader is being taken to. */
-  target?: string;
-}
+import type { Mark, SheetProps } from '../library';
 
 const head: Record<string, [string, string]> = {
   handbook: ['Halden Ferries', 'Crew Handbook, 2026 edition'],
@@ -56,7 +47,8 @@ function Passage({ block, id, mark, target }: { block: Block; id: string; mark?:
   );
 }
 
-export function Page({ docId, page, marks, target }: Props) {
+/** A page of the demo, set in type. A page of a real document is a {@link PdfPage}. */
+export function Page({ docId, page, marks, target }: SheetProps) {
   const doc = docById.get(docId)!;
   const [title, subtitle] = (doc.face !== 'plain' && head[docId]) || [doc.title, `Version ${doc.version}`];
   return (
