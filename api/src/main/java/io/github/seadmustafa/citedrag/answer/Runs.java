@@ -79,7 +79,7 @@ class Runs {
         for (var passage : claim.passageIds()) if (open.contains(passage))
           db.sql("insert into claim_source (run_id, position, place, passage_id, source) values (?, ?, ?, ?, ?)").params(run.id(), claim.position(), place++, passage, name(r.given().get(passage))).update();
       }
-      log.record(AuditLog.Kind.QUESTION, run.question(), r.outcome().code(), r.claims().stream().flatMap(c -> c.passageIds().stream()).map(p -> name(r.given().get(p))).distinct().toList());
+      log.recordQuestion(run.id(), r.outcome().code(), r.claims().stream().flatMap(c -> c.passageIds().stream()).map(p -> name(r.given().get(p))).distinct().toList());
       return null;
     });
   }

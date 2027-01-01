@@ -26,7 +26,7 @@ class AnswersTest extends Asking {
   void anAnswerIsAStreamOfClaimsWithASource() {
     CLAUDE.next(says(said("Every seven days, one zone at a time.", 0), said(" The pressure goes into the fire log.", 0, 1)));
     var answer = ask("ines", SPRINKLERS);
-    assertThat(answer.names()).containsExactly("scope", "meaning", "words", "merged", "reranked", "claim", "claim", "done");
+    assertThat(answer.names()).containsExactly("scope", "passages", "meaning", "words", "merged", "reranked", "claim", "claim", "done");
     assertThat(answer.texts()).containsExactly("Every seven days, one zone at a time.", "The pressure goes into the fire log.");
     assertThat(answer.claims().getFirst().get("passageIds").valueStream().map(JsonNode::asString)).containsExactly(answer.kept().getFirst());
     assertThat(answer.claims().get(1).get("passageIds").valueStream().map(JsonNode::asString)).containsExactlyElementsOf(answer.kept().subList(0, 2));
@@ -198,7 +198,7 @@ class AnswersTest extends Asking {
     CLAUDE.next(says(said("SECRET-ANSWER every seven days.", 0)), says(said("What if a car deck sprinkler zone has low pressure?")), says(said("Close the car deck.", 0)));
     var first = ask("ines", SPRINKLERS);
     var second = ask("ines", "What if the pressure is low?", first.run());
-    assertThat(second.names()).startsWith("scope", "rewritten", "meaning");
+    assertThat(second.names()).startsWith("scope", "rewritten", "passages", "meaning");
     assertThat(second.one("rewritten").get("question").asString()).isEqualTo("What if a car deck sprinkler zone has low pressure?");
     var rewriting = CLAUDE.requests.get(1);
     assertThat(rewriting.at("/messages/0/content")).hasSize(1);

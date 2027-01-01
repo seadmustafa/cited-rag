@@ -85,7 +85,7 @@ public class Retrieval {
     var reranked = new ArrayList<Trace.Hit>();
     for (var b : best) reranked.add(new Trace.Hit(b.found().passageId(), reranked.size() + 1, b.score()));
     return new Trace(places(rows, Row::meaningPlace, Row::meaningScore), places(rows, Row::wordsPlace, Row::wordsScore), List.copyOf(merged), List.copyOf(reranked),
-      (best.isEmpty() ? rows.stream().map(Row::found) : best.stream().map(Scored::found)).limit(with.keep()).toList(),
+      (best.isEmpty() ? rows.stream().map(Row::found) : best.stream().map(Scored::found)).limit(with.keep()).toList(), rows.stream().map(Row::found).toList(),
       best.isEmpty() ? null : best.getFirst().score());
   }
 
