@@ -26,7 +26,7 @@ Needs Docker.
 docker compose up -d --wait
 ```
 
-The first start builds the images and takes a few minutes. If you ran an earlier version, run `docker compose down` first, so that Keycloak reads its new settings.
+The first start builds the images and takes a few minutes. If you ran a version from before phase 4, run `docker compose down -v` once. It deletes the demo data, including documents you added, because the demo accounts have new ids. From then on, `docker compose down` is enough before an update, and your documents stay.
 
 Open http://localhost:5173. Keycloak asks who you are, on pages in the project's own design. Every demo account has the password `harbour-demo-26`:
 
