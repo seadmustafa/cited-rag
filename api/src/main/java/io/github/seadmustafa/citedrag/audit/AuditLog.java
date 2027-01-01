@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,7 +25,7 @@ public class AuditLog {
     public String code() { return name().toLowerCase(Locale.ROOT); }
   }
 
-  /** {@code text} is null when this person may know that something happened, but not what. */
+  /** {@code text} is null when this person may know that something happened, but not what. Or when the question was deleted. */
   public record Entry(long id, Instant at, String actor, Kind kind, String text, String result, List<String> sources) {}
 
   private final JdbcClient db;
@@ -38,6 +39,12 @@ public class AuditLog {
   @Transactional(propagation = Propagation.MANDATORY)
   public void record(Kind kind, String text, String result, List<String> sources) {
     db.sql("select audit_record(?, ?, ?, ?)").params(kind.code(), text, result, sources.toArray(String[]::new)).query().singleRow();
+  }
+
+  /** The entry is tied to the question. When the reader deletes it, its words leave the log too. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void recordQuestion(UUID run, String result, List<String> sources) {
+    db.sql("select audit_question(?, ?, ?)").params(run, result, sources.toArray(String[]::new)).query().singleRow();
   }
 
   /** The view decides which entries, and which parts of them, this person sees. */

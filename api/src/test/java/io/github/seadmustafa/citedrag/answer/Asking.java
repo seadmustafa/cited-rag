@@ -89,7 +89,16 @@ abstract class Asking extends DemoHarbour {
       }
     } catch (IOException e) { throw new IllegalStateException(e); }
     assertThat(events).allSatisfy(e -> assertThat(e.data().get("type").asString()).isEqualTo(e.name()));
+    everyPassageIsPlacedFirst(events);
     return new Answer(events);
+  }
+  /** A reader who sees an id must already know which page it is on. */
+  private static void everyPassageIsPlacedFirst(List<Event> events) {
+    var placed = new java.util.HashSet<String>();
+    for (var e : events) {
+      if (e.name().equals("passages")) for (var p : e.data().get("passages")) assertThat(placed.add(p.get("id").asString())).as("placed once").isTrue();
+      for (var field : List.of("hits", "kept", "passageIds", "nearest")) for (var id : e.data().path(field)) assertThat(placed).contains(id.isObject() ? id.get("passageId").asString() : id.asString());
+    }
   }
   static void until(String what, BooleanSupplier done) {
     for (var end = Instant.now().plusSeconds(8); !done.getAsBoolean(); ) {

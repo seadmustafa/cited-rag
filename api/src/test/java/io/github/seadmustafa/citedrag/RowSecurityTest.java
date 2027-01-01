@@ -85,7 +85,7 @@ class RowSecurityTest extends Harbour {
     assertThat(owner.sql("""
       select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
         and has_function_privilege('app_reader', p.oid, 'execute') order by 1
-      """).query(String.class).list()).containsExactly("app_active", "app_document_people", "app_has_role", "app_owns", "audit_record", "sign_in_create", "sign_in_find", "sign_in_link", "usage_reserve", "usage_settle");
+      """).query(String.class).list()).containsExactly("app_active", "app_document_people", "app_has_role", "app_owns", "audit_question", "audit_record", "sign_in_create", "sign_in_find", "sign_in_link", "usage_reserve", "usage_settle");
   }
 
   @Test

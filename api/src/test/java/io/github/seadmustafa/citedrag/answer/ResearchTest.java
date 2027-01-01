@@ -42,7 +42,7 @@ class ResearchTest extends Asking {
   void aHardQuestionIsAnsweredStepByStepWithItsGaps() {
     CLAUDE.next(says(said(FEE + "\n" + DENTAL)), citing("The fee is 60 days of hire.", "60 days"), says(said("NO ANSWER")), says(said("The Owner pays the price last invoiced.", 0)));
     var answer = research("ruth", CHARTER);
-    assertThat(answer.names()).containsExactly("scope", "steps", "steps", "meaning", "words", "merged", "reranked", "claim", "steps", "steps", "meaning", "words", "merged", "reranked", "steps", "steps", "claim", "steps", "done");
+    assertThat(answer.names()).filteredOn(n -> !n.equals("passages")).containsExactly("scope", "steps", "steps", "meaning", "words", "merged", "reranked", "claim", "steps", "steps", "meaning", "words", "merged", "reranked", "steps", "steps", "claim", "steps", "done");
     assertThat(steps(answer)).extracting(s -> s.get("question").asString()).containsExactly(FEE, DENTAL, "Read clause 5");
     assertThat(states(answer)).as("the gap stays visible").containsExactly("found", "nothing", "found");
     assertThat(steps(answer).get(2).get("because").asString()).isEqualTo("Clause 11 refers to it");

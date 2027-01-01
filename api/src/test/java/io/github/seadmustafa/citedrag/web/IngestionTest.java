@@ -89,6 +89,17 @@ class IngestionTest extends Harbour {
     assertThat((String) passages("ines", id, "3").getFirst().get("text")).contains("every seven days");
     assertThat(passages("ines", id, "3?version=1").getFirst()).as("an old citation still finds its passage").isEqualTo(old);
     assertThat(list("ines", "/api/documents/" + id + "/versions")).extracting(v -> v.get("number")).containsExactly(2, 1);
+
+    // The old version can still be read and compared, for as long as the document is open to this reader.
+    var changes = list("ines", "/api/documents/" + id + "/changes?from=1");
+    assertThat(changes).extracting(c -> c.get("kind")).contains("same", "changed");
+    assertThat(list("ines", "/api/documents/" + id + "/changes?from=2")).extracting(c -> c.get("kind")).containsOnly("same");
+    get("ines", "/api/documents/" + id + "/changes?from=3").expectStatus().isNotFound();
+    get("ines", "/api/documents/" + id + "/changes").expectStatus().isBadRequest();
+    get("leo", "/api/documents/" + id + "/changes?from=1").expectStatus().isNotFound();
+    assertThat(get("ines", "/api/documents/" + id + "/file?version=1").expectStatus().isOk().expectBody().returnResult().getResponseBody()).isEqualTo(demo("files/manual-v1.pdf"));
+    get("ines", "/api/documents/" + id + "/file?version=9").expectStatus().isNotFound();
+    get("leo", "/api/documents/" + id + "/file?version=1").expectStatus().isNotFound();
     assertThat(owner.sql("select count(*) from document_grant where document_id = ?").param(UUID.fromString(id)).query(Integer.class).single()).isEqualTo(1);
     get("ines", "/api/documents/" + id + "/pages/3?version=3").expectStatus().isNotFound();
   }

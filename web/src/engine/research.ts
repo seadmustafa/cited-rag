@@ -1,7 +1,7 @@
 import { plans } from '../data/questions';
-import { answerNow } from './client';
+import { answerNow, searchEvents } from './client';
 import { docById, passages, passageById, terms } from './index';
-import type { Claim, Config, RagEvent, Readable, Step } from './types';
+import type { Config, RagEvent, Readable, Step } from './types';
 
 export const MAX_STEPS = 6;
 
@@ -25,36 +25,31 @@ const references = (passageId: string) => {
  * the same evidence gate as a single search, and the number of steps is capped.
  */
 export function* research(question: string, readable: Readable, config: Config): Generator<RagEvent> {
-  const steps: Step[] = planFor(question).map((q, id) => ({ id, question: q, state: 'waiting' }));
-  const claims: Claim[] = [];
+  const steps: Step[] = planFor(question).map((q, i) => ({ id: i + 1, question: q, state: 'waiting' }));
   const kept: string[] = [];
-  const event = (trace?: ReturnType<typeof answerNow>['trace']): RagEvent => ({ type: 'steps', steps: steps.map((s) => ({ ...s })), trace, kept: [...kept] });
-  const keep = (claim: Claim) => {
-    if (kept.includes(claim.passageId)) return false;
-    kept.push(claim.passageId);
-    claims.push(claim);
-    return true;
-  };
+  const now = (): RagEvent => ({ type: 'steps', steps: steps.map((s) => ({ ...s })) });
 
-  yield event();
+  yield now();
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     step.state = 'searching';
+    yield now();
     const target = /^Read (.+)$/.exec(step.question);
     const linked = step.because && target ? passages.find((p) => p.heading === target[1] && readable.has(p.docId) && docById.has(p.docId)) : undefined;
     const { trace, result } = answerNow(step.question, readable, config);
-    yield event(linked ? undefined : trace);
-
     const found = linked ? [{ text: linked.text, passageId: linked.id }] : result.type === 'answer' ? result.claims.slice(0, 2) : [];
-    const fresh = found.filter((c) => keep({ ...c, step: step.id }));
+    if (!linked) yield* searchEvents(trace, found.map((c) => c.passageId));
+
     step.state = found.length ? 'found' : 'nothing';
-    for (const c of fresh)
+    for (const c of found) {
+      if (kept.includes(c.passageId)) continue;
+      kept.push(c.passageId);
+      yield { type: 'claim', position: kept.length, text: c.text, passageIds: [c.passageId], mode: 'written', step: step.id };
       for (const p of references(c.passageId))
         if (steps.length < MAX_STEPS && !kept.includes(p.id) && !steps.some((s) => s.question === `Read ${p.heading}`))
-          steps.push({ id: steps.length, question: `Read ${p.heading}`, because: `“${passageById.get(c.passageId)!.heading}” refers to it`, state: 'waiting' });
-    yield event();
+          steps.push({ id: steps.length + 1, question: `Read ${p.heading}`, because: `“${passageById.get(c.passageId)!.heading}” refers to it`, state: 'waiting' });
+    }
+    yield now();
   }
-
-  if (claims.length) yield { type: 'answer', mode: 'research', claims };
-  else yield { type: 'refusal', reason: 'No step found enough evidence.', nearest: [] };
+  if (!kept.length) yield { type: 'refusal', nearest: [] };
 }

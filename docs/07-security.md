@@ -59,7 +59,11 @@ Keycloak checks who someone is. The application never sees a password. The choic
 | Person, organisation and suspension looked up on every request | API | Works |
 | An e-mail address counts only when Keycloak has confirmed it, and only once | API | Works |
 
-**In the interface the sign-in still protects nothing.** The API is protected since phase 1, but the prototype does not use it before phase 6. It keeps its invented documents and its rules in the page, where anyone can read them. The realm file holds demo passwords and is for local use only.
+**The interface holds nothing to protect.** Since phase 6 it gets every document, page and question from the API, and the rules are applied there. The demo without a server is a separate build. It keeps its invented documents and its rules in the page, where anyone can read them.
+
+The web server sends a [content security policy](../web/nginx.conf). Only scripts we built may run, and the page can talk only to its own address and to Keycloak. Styles written by scripts are allowed, because the strokes and pages are placed that way.
+
+The realm file holds demo passwords and is for local use only.
 
 ## Who can do what
 
@@ -125,6 +129,8 @@ Filtering after ranking would also hide the text, but it leaks in other ways: fe
 **Tested since phase 4:** T21, T22 for stored answers, the monthly limit of T8, and the parts of T3 and T11 that concern answers. The test is [`AnswersTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/AnswersTest.java).
 
 **Tested since phase 5:** T15. A clause that refers to six others cannot lead past the sixth step, a reference never opens a passage that is hidden or flagged, and the planner's request holds the question alone. The test is [`ResearchTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/ResearchTest.java).
+
+**Tested since phase 6:** T7 and T17. History looks at the reader's access each time it is opened, and a page that is closed or deleted loses its link and its document id. The test is [`HistoryTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/HistoryTest.java). [A browser test](../web/e2e/reader.test.mjs) signs in, asks, and finds no token in any storage of the browser. Deleting a question empties its words in the log too.
 
 **Not yet measured for T4:** whether Claude follows a planted instruction. [Twelve attacks](../evaluation/attacks.json) are ready. They are worded politely enough that the flag at ingestion catches none of them, so all twelve reach the model and test the other defences. The same twelve are ready for research mode. They need a [run with the real model](../evaluation/README.md#answers-from-the-real-model).
 

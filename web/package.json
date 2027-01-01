@@ -8,7 +8,9 @@
     "dev:keycloak": "vite --mode keycloak --port 5173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir src",
+    "types": "npx --yes openapi-typescript@7.13.0 ../docs/api/openapi.yaml -o src/api/schema.ts",
+    "e2e": "node --test 'e2e/*.test.mjs'"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
@@ -16,6 +18,7 @@
     "@fontsource-variable/schibsted-grotesk": "^6.0.1",
     "@fontsource/courier-prime": "^6.0.0",
     "keycloak-js": "^26.2.5",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

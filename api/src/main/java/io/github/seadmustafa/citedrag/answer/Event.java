@@ -19,6 +19,9 @@ public sealed interface Event {
   /** @param readablePages the pages this reader can open. That others exist is never said */
   record Scope(UUID runId, int readablePages) implements Event { public String type() { return "scope"; } }
   record Rewritten(String question) implements Event { public String type() { return "rewritten"; } }
+  /** Where the passages are that the next events mention. Each is sent once, before anything refers to it. */
+  record Passages(List<Place> passages) implements Event { public String type() { return "passages"; } }
+  record Place(UUID id, UUID documentId, String title, int version, int page, String heading) {}
   /** @param type meaning, words or merged */
   record Hits(String type, List<Trace.Hit> hits) implements Event {}
   record Reranked(List<Trace.Hit> hits, List<UUID> kept) implements Event { public String type() { return "reranked"; } }

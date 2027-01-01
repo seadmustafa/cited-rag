@@ -73,12 +73,19 @@ const question = (who, text) => ask(who, '/api/questions', 'POST', JSON.stringif
 const last = (events) => events.at(-1);
 // Without a key for Claude the answer is a quote, and with one it is written. Both have sources.
 const sprinklers = question(ines, 'How often are the car deck sprinklers tested?');
-check('Ines asks a question and follows the search', sprinklers.slice(0, 5).map((e) => e.type), ['scope', 'meaning', 'words', 'merged', 'reranked']);
+check('Ines asks a question and follows the search', sprinklers.filter((e) => e.type !== 'passages').slice(0, 5).map((e) => e.type), ['scope', 'meaning', 'words', 'merged', 'reranked']);
 check('The answer has a source', [['answered', 'quoted'].includes(last(sprinklers).outcome), /seven days/i.test(sprinklers.find((e) => e.type === 'claim')?.text), sprinklers.filter((e) => e.type === 'claim').every((e) => e.passageIds.length > 0)], [true, true, true]);
 const leos = question(leo, 'How often are the car deck sprinklers tested?');
 check('Leo asks the same and gets nothing from the other organisation', leos.find((e) => e.type === 'reranked').kept.some((id) => sprinklers.find((e) => e.type === 'merged').hits.some((h) => h.passageId === id)), false);
 check('The auditor sees what Ines asked', ask('jonas@halden.example', '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', 'How often are the car deck sprinklers tested?']]);
 check('Mira sees only that she asked', ask(mira, '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', null]]);
+
+const run = sprinklers.find((e) => e.type === 'scope').runId;
+const mine = () => ask(ines, '/api/questions').body.find((q) => q.id === run);
+check('Ines finds it in her history, with its pages', [mine()?.question, mine()?.pages.length > 0], ['How often are the car deck sprinklers tested?', true]);
+check('She marks the answer as wrong', [ask(ines, `/api/questions/${run}/feedback`, 'POST').status, mine()?.markedWrong], [204, true]);
+check('Leo cannot delete her question', ask(leo, `/api/questions/${run}`, 'DELETE').status, 404);
+check('She deletes it', [ask(ines, `/api/questions/${run}`, 'DELETE').status, mine()], [204, undefined]);
 
 const inSteps = ask(ines, '/api/questions', 'POST', JSON.stringify({ question: 'How often are the sprinklers tested, and who do I call when I am ill?', mode: 'research' })).body;
 const steps = inSteps.filter((e) => e.type === 'steps').at(-1).steps;

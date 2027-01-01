@@ -1,7 +1,7 @@
 # Everything, on one computer: docker compose up -d --wait
 # The passwords here are public, so never expose these ports.
 services:
-  # The interface. Until phase 6 it still answers from its own invented documents.
+  # The interface. It asks the API at /api/ on its own address.
   web:
     build: { context: ., dockerfile: web/Dockerfile }
     ports: ['127.0.0.1:5173:80']

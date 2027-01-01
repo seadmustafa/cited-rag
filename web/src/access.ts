@@ -309,27 +309,3 @@ export const questionsOf = (s: State, org: string | null, withStale = false): Go
 
 /** A person's own questions, newest first, without the ones they deleted. */
 export const historyOf = (s: State, personId: string) => s.log.filter((e) => e.personId === personId && e.kind === 'question' && !e.forgotten && e.result !== 'Rated wrong');
-
-/** What a sign-in tells the app. It says who someone is, not what they may read. */
-export interface Identity { email: string; name: string; org: string | null; roles: string[] }
-
-/**
- * Finds the person behind a sign-in. Roles in the token only matter the first
- * time. After that the app's own record decides, so a change takes effect at once.
- */
-export function arrive(s: State, who: Identity): { state: State; id: string } | null {
-  const known = s.people.find((p) => p.email.toLowerCase() === who.email.toLowerCase());
-  if (known) {
-    if (known.org !== who.org) return null;
-    return { state: known.invited ? apply(s, known.id, { do: 'accept', personId: known.id, name: who.name }) : s, id: known.id };
-  }
-  const org = s.orgs.find((o) => o.id === who.org);
-  const operator = !who.org && who.roles.includes('operator');
-  if (!org && !operator) return null;
-  const given = orgRoles.filter((r) => who.roles.includes(r));
-  const roles: Role[] = operator ? ['operator'] : given.includes('admin') ? given.filter((r) => r !== 'auditor') : given;
-  const id = `p${s.next}`;
-  const everyone = s.groups.find((g) => g.org === who.org);
-  const added: State = { ...s, next: s.next + 1, people: [...s.people, { id, org: org?.id ?? null, name: who.name || who.email, email: who.email, job: 'Joined through Keycloak', roles, groups: everyone ? [everyone.id] : [], active: true }] };
-  return { state: { ...added, next: added.next + 1, log: [{ id: added.next, at: Date.now(), org: org?.id ?? null, personId: id, kind: 'access', text: 'Signed in for the first time', result: '', sources: [] }, ...added.log] }, id };
-}

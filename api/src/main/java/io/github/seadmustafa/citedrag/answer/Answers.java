@@ -9,10 +9,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -90,6 +92,7 @@ public class Answers {
     private final List<Event.Claim> claims = new ArrayList<>();
     private final List<Runs.Searched> searches = new ArrayList<>();
     private final Map<UUID, Trace.Found> given = new HashMap<>();
+    private final Set<UUID> placed = new HashSet<>();
     private List<Event.Step> steps = List.of();
     private BigDecimal cost = BigDecimal.ZERO;
     private boolean asked;
@@ -143,6 +146,11 @@ public class Answers {
       return IntStream.range(0, 3).boxed().flatMap(i -> searches.stream().map(s -> s.trace().kept()).filter(k -> k.size() > i).map(k -> k.get(i).passageId())).distinct().limit(3).toList();
     }
 
+    private void places(List<Trace.Found> found, Consumer<Event> to) {
+      var fresh = found.stream().filter(f -> placed.add(f.passageId())).map(f -> new Event.Place(f.passageId(), f.documentId(), f.title(), f.version(), f.page(), f.heading().substring(f.heading().lastIndexOf('›') + 1).strip())).toList();
+      if (!fresh.isEmpty()) to.accept(new Event.Passages(fresh));
+    }
+
     private final class Answering implements Run {
       private final Stop stop;
       private final Consumer<Event> to;
@@ -154,6 +162,7 @@ public class Answers {
         stop.check();
         var trace = retrieval.retrieve(question);
         searches.add(new Runs.Searched(step == null ? 0 : step, trace));
+        places(trace.found(), to);
         to.accept(new Event.Hits("meaning", trace.meaning()));
         to.accept(new Event.Hits("words", trace.words()));
         to.accept(new Event.Hits("merged", trace.merged()));
@@ -166,6 +175,7 @@ public class Answers {
         var found = new ArrayList<Event.Claim>();
         if (passages.isEmpty()) return new Written(found, false);
         passages.forEach(p -> given.put(p.passageId(), p));
+        places(passages, to);
         long size = question.length() + passages.stream().mapToLong(f -> f.title().length() + f.heading().length() + f.text().length()).sum();
         // Once the model has failed, the other steps do not wait for it again.
         if (because == null) try {

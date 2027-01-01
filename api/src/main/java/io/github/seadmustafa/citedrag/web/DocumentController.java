@@ -1,5 +1,6 @@
 package io.github.seadmustafa.citedrag.web;
 
+import io.github.seadmustafa.citedrag.ingestion.Comparison;
 import io.github.seadmustafa.citedrag.ingestion.Library;
 import io.github.seadmustafa.citedrag.ingestion.Uploads;
 import java.io.IOException;
@@ -52,10 +53,13 @@ class DocumentController {
   @GetMapping("/documents/{id}/versions")
   List<Library.Version> versions(@PathVariable UUID id) { return library.versions(id); }
 
+  @GetMapping("/documents/{id}/changes")
+  List<Comparison.Change> changes(@PathVariable UUID id, @RequestParam int from, @RequestParam(required = false) Integer to) { return library.changes(id, from, to); }
+
   /** Always as a download. A browser must never run something out of a document on our address. */
   @GetMapping("/documents/{id}/file")
-  ResponseEntity<byte[]> file(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean readingCopy) {
-    var file = library.file(id, readingCopy);
+  ResponseEntity<byte[]> file(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean readingCopy, @RequestParam(required = false) Integer version) {
+    var file = library.file(id, readingCopy, version);
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.mediaType()))
       .header("Content-Disposition", ContentDisposition.attachment().filename(file.name(), StandardCharsets.UTF_8).build().toString()).body(file.content());
   }
