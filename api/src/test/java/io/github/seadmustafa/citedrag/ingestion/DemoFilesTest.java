@@ -2,6 +2,7 @@ package io.github.seadmustafa.citedrag.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.seadmustafa.citedrag.models.LocalEmbedding;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

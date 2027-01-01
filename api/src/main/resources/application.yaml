@@ -34,6 +34,14 @@ cited-rag:
     max-time: 60s
     # A folder with documents.json. Empty means no demo documents.
     demo: ${DEMO_DOCUMENTS:}
+  retrieval:
+    # Chosen on the development questions in evaluation/questions.json. See docs/08-evaluation.md.
+    candidates: 40
+    rerank: 10
+    keep: 6
+    meaning-weight: 1
+    words-weight: 0.5
+    fusion: 10
   files:
     endpoint: ${S3_ENDPOINT:http://localhost:7070}
     region: ${S3_REGION:us-east-1}

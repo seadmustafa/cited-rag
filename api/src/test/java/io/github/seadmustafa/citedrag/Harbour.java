@@ -82,7 +82,7 @@ public abstract class Harbour {
   protected static String ownerUrl() { return POSTGRES.getJdbcUrl(); }
 
   @BeforeEach
-  void startAfresh() {
+  protected void startAfresh() {
     owner.sql("truncate organisation cascade").update();
     owner.sql("truncate app_user cascade").update();
     owner.sql("delete from file_removal").update();

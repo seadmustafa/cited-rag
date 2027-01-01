@@ -120,6 +120,8 @@ Filtering after ranking would also hide the text, but it leaks in other ways: fe
 
 **Tested since phase 2:** the first half of T6, the flag of T4, and T22 for every table that exists. The tests are [`ParsersTest`](../api/src/test/java/io/github/seadmustafa/citedrag/ingestion/ParsersTest.java), [`SplitterTest`](../api/src/test/java/io/github/seadmustafa/citedrag/ingestion/SplitterTest.java) and [`IngestionTest`](../api/src/test/java/io/github/seadmustafa/citedrag/web/IngestionTest.java).
 
+**Tested since phase 3:** T12, and T11 with every test question asked as every person. The test is [`RetrievalQualityTest`](../api/src/test/java/io/github/seadmustafa/citedrag/evaluation/RetrievalQualityTest.java). It also shows that a flagged passage never comes back from a search.
+
 **Not yet true for T6:** the parsers run inside the API, in their own thread with a time limit, but not in a separate process without network. A file that uses up the memory would stop the API. Phase 8 moves the worker into its own container.
 
 | ID | Threat | Defence | Proof |
@@ -162,7 +164,7 @@ What remains: a passage that states something false in a normal tone looks like 
 
 ## Privacy
 
-- Embedding and re-ranking run locally by default. If a model-based re-ranker wins in phase 3, candidate passages also go to the Claude API, and this page changes.
+- Embedding and re-ranking run locally. No text leaves the server for them.
 - The Claude API receives the question and the kept passages, not the reader's name or id.
 - Rewriting a follow-up sends the reader's earlier question to the Claude API again. It sends no name or id.
 - A reader can delete their own questions. The log keeps the time and the sources, not the text.

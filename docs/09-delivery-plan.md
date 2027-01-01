@@ -22,17 +22,17 @@ flowchart LR
   classDef done fill:#ffe03a,stroke:#1d1316,color:#1d1316
   classDef next fill:#64182a,stroke:#64182a,color:#fff
   classDef later fill:#fff,stroke:#64182a,color:#1d1316
-  class P0,P1,P2 done
-  class P3 next
-  class P4,P5,P6,P7,P8,P9 later
+  class P0,P1,P2,P3 done
+  class P4 next
+  class P5,P6,P7,P8,P9 later
 ```
 
 | Phase | Outcome a visitor can see | Size | Requirements |
 | --- | --- | --- | --- |
 | 0. Design | A clickable prototype of every screen, sign-in through Keycloak, and this plan | **Ready for review** | R21 |
 | 1. Foundation | `docker compose up` starts an app with two organisations that cannot see each other | 25, **done** | R5, R12, R13, R16, R21 |
-| 2. Ingestion | Upload a PDF and get its passages with their place on the page | 23, **ready for review** | R1, R11, R15, R24 |
-| 3. Retrieval | Real quality numbers, enforced by CI | 26 | R2, R5, R8, R12 |
+| 2. Ingestion | Upload a PDF and get its passages with their place on the page | 23, **done** | R1, R11, R15, R24 |
+| 3. Retrieval | Real quality numbers, enforced by CI | 26, **ready for review** | R2, R5, R8, R12 |
 | 4. Answers | Ask by API and get cited claims or a refusal | 29 | R3, R6, R7, R20, R23 |
 | 5. Research | A hard question, answered in visible steps | 14 | R17 |
 | 6. Reader interface | The prototype's reader side, on real documents | 24 | R4, R9, R10, R23, R25 |
@@ -103,7 +103,7 @@ Each milestone is a point to stop and decide. If B fails, phase 4 does not start
 
 **Done when** all demo documents are ingested, every passage has a page and a position, no table is cut, a failed file leaves nothing behind, and no text of a deleted document can be found in any table.
 
-**State: ready for review.** Every point in that list has a test. The demo files are read and compared word by word with the text they were made from. Five things changed on the way:
+**State: done.** Every point in that list has a test. The demo files are read and compared word by word with the text they were made from. Five things changed on the way:
 
 - **The file store is Versity S3 Gateway.** [ADR 11](adr/0011-file-store.md) says why.
 - **The embedding model is English only.** The plan named a multilingual one. [ADR 12](adr/0012-local-embeddings.md) explains the change and how to undo it.
@@ -127,6 +127,13 @@ The interface does not show any of this before phase 6.
 | 3.8 | Leak test: every question as every person in every organisation | 2 | 3.4 |
 
 **Done when** recall at 4 is at least 0.90 on held-out questions, there are no leaks, and a deliberately worse change is blocked by CI.
+
+**State: ready for review, and milestone B is reached.** Recall at 4 is 0.96 on the held-out questions, with no leaks in 1,440 searches. The [results](08-evaluation.md#results) say what that does and does not prove. Four things to know:
+
+- **The re-ranker is small and local.** [ADR 4](adr/0004-reranker-by-measurement.md) has the comparison.
+- **The score cannot refuse by itself.** [The attempt](08-evaluation.md#when-to-refuse) failed on the held-out questions, so task 4.3 starts with that knowledge.
+- **CI turns red, but GitHub still allows the merge** until the check "API, on a real PostgreSQL" is required for `main` in the repository's settings.
+- **Nothing calls the search yet** except the tests. The first address for it is `POST /api/questions` in phase 4.
 
 ### Phase 4. Answers
 

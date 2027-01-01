@@ -1,6 +1,6 @@
 # ADR 12. Embeddings are computed locally, with an English model for now
 
-**Status:** accepted for phase 2, measured in phase 3
+**Status:** accepted in phase 2, confirmed in phase 3
 
 ## Context
 
@@ -23,6 +23,17 @@ It understands English only. All demo documents are in English, and more languag
 
 ## Consequences
 
-- The class [`LocalEmbedding`](../../api/src/main/java/io/github/seadmustafa/citedrag/ingestion/LocalEmbedding.java) implements Spring AI's `EmbeddingModel`, so the rest of the code does not know which model it is.
+- The class [`LocalEmbedding`](../../api/src/main/java/io/github/seadmustafa/citedrag/models/LocalEmbedding.java) implements Spring AI's `EmbeddingModel`, so the rest of the code does not know which model it is.
 - Each version stores the name of its model. Vectors of two models cannot be compared, so a change means computing all of them again from the stored text.
-- Phase 3 measures whether this model is good enough. If documents in another language arrive, this decision is opened again.
+- If documents in another language arrive, this decision is opened again.
+
+## Measured in phase 3
+
+Both models on the 79 development questions, with the same merge and re-ranker:
+
+| | Meaning only | Merged | Re-ranked |
+| --- | --: | --: | --: |
+| `e5-small-v2` | 0.930 | 0.962 | 0.981 |
+| `multilingual-e5-small` | 0.943 | 0.943 | 0.994 |
+
+The difference is about one question, so the smaller model stays. It also shows that changing to the multilingual one later would cost nothing in quality for English.
