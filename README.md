@@ -134,7 +134,7 @@ The API tests run on a real PostgreSQL and a real file store, with the real embe
 
 In the web app, `npm test` checks retrieval, refusals, citations, research, follow-ups, version comparison, roles and the separation of organisations. `npm run build` writes the whole demo to one HTML file.
 
-`npm run e2e` opens the real interface in a browser. It compares where the yellow mark is drawn with the position stored for the passage, at six widths from 320 to 1920 pixels. It also cuts the connection in the middle of an answer, lets a sign-in expire, and compares two versions of a document. If Chrome is somewhere unusual, set `CHROME_PATH`.
+`npm run e2e` opens the real interface in a browser. It compares where the yellow mark is drawn with the position stored for the passage, at seven widths from 320 to 1920 pixels. It also cuts the connection in the middle of an answer, lets a sign-in expire, and compares two versions of a document. If Chrome is somewhere unusual, set `CHROME_PATH`.
 
 ## What is real and what is not
 
