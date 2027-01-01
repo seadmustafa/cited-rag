@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Both methods need the transaction of the person they are about. For {@link #record} that also means
+ * All methods need the transaction of the person they are about. For {@link #record} that also means
  * the entry and the change it describes are saved together or not at all.
  */
 @Component
@@ -32,8 +32,12 @@ public class AuditLog {
   AuditLog(JdbcClient db) { this.db = db; }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public void record(Kind kind, String text) {
-    db.sql("select audit_record(?, ?, null, null)").params(kind.code(), text).query().singleRow();
+  public void record(Kind kind, String text) { record(kind, text, null, List.of()); }
+
+  /** @param sources names of documents, which still make sense after the documents are deleted */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void record(Kind kind, String text, String result, List<String> sources) {
+    db.sql("select audit_record(?, ?, ?, ?)").params(kind.code(), text, result, sources.toArray(String[]::new)).query().singleRow();
   }
 
   /** The view decides which entries, and which parts of them, this person sees. */

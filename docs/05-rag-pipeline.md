@@ -73,6 +73,8 @@ flowchart LR
 | "And how fast is it paid?" | "Can a passenger get a refund if fog cancels the crossing?" | "How soon is a refund paid?" |
 | "Has it happened before?" | "What do I do if the bow door alarm sounds at sea?" | "When did the bow door alarm sound before?" |
 
+If rewriting fails or takes too long, the reader's own words are searched. On our [20 follow-ups](08-evaluation.md#follow-ups) that is no worse than joining the two questions.
+
 The rewriting step never sees an answer or a passage, for the reasons in [ADR 10](adr/0010-follow-ups-see-questions-only.md). Nothing from the earlier search is reused, so a follow-up cannot carry old access along.
 
 ## From question to evidence
@@ -85,7 +87,7 @@ flowchart TB
   m --> f["<b>Merge</b><br/>reciprocal rank fusion"]
   w --> f
   f -- top 10 --> r["<b>Re-rank</b><br/>question and passage<br/>read together"]
-  r -- top 6 --> g{"Enough<br/>evidence?"}
+  r -- top 6 --> g{"Anything<br/>to read?"}
   g -- no --> no([Refuse])
   g -- yes --> a["<b>Answer</b><br/>Claude, citations on"]
   a --> v{"Every claim<br/>has a valid source?"}
@@ -153,22 +155,38 @@ Two consequences shape the design:
 
 ### Three chances to refuse
 
-The second one is still open. Phase 3 tried to refuse when the best score of the re-ranker is low, and [it does not work well enough](08-evaluation.md#when-to-refuse). Phase 4 decides how.
+1. **Nothing to read.** The search returns no passage this reader may open. The model is not called.
+2. **The model finds no answer.** It is told to write `NO ANSWER` when the passages do not hold one.
+3. **Nothing has a source.** Text without a citation is dropped. If nothing is left, that is a refusal.
+
+The score of the re-ranker does not refuse, because phase 3 showed that [it does not work well enough](08-evaluation.md#when-to-refuse). A refusal shows the three nearest passages, all of which the reader may open.
+
+**What this loses.** A remark such as "the documents do not say who pays" has no source, so it is dropped as well. An answer to half a question does not yet say that the other half is missing. Research, in phase 5, lists gaps.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Searching
   Searching --> Refused: no readable passage matches
-  Searching --> Judging: passages found
-  Judging --> Refused: evidence too weak
-  Judging --> Writing: enough evidence
+  Searching --> Writing: passages found
+  Searching --> Quoted: monthly limit reached
+  Writing --> Refused: model finds no answer
   Writing --> Refused: answer has no valid citation
   Writing --> Answered: at least one cited claim
   Writing --> Quoted: model unavailable
+  Writing --> Stopped: reader leaves
+  Stopped --> [*]
   Answered --> [*]
   Quoted --> [*]
   Refused --> [*]
 ```
+
+### Claims, one at a time
+
+A piece of the answer is passed on once the next one begins, or the answer ends well. So a reader never sees half a sentence, and an answer cut off in the middle does not pass for a whole one. If Claude fails before the first claim, the three best passages are quoted instead, word for word.
+
+When the reader closes the page, the server notices within about a second and breaks off the call to Claude. What was used until then is counted.
+
+Before each call, the most it can cost is set aside from the organisation's month. Afterwards the real cost takes its place. Two questions at the same moment therefore cannot both spend the last dollar. At the limit, passages are quoted.
 
 ## Several searches for one question
 

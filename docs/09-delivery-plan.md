@@ -128,12 +128,11 @@ The interface does not show any of this before phase 6.
 
 **Done when** recall at 4 is at least 0.90 on held-out questions, there are no leaks, and a deliberately worse change is blocked by CI.
 
-**State: ready for review, and milestone B is reached.** Recall at 4 is 0.96 on the held-out questions, with no leaks in 1,440 searches. The [results](08-evaluation.md#results) say what that does and does not prove. Four things to know:
+**State: done, and milestone B is reached.** Recall at 4 is 0.96 on the held-out questions, with no leaks in 1,440 searches. The [results](08-evaluation.md#results) say what that does and does not prove. Three things to know:
 
 - **The re-ranker is small and local.** [ADR 4](adr/0004-reranker-by-measurement.md) has the comparison.
 - **The score cannot refuse by itself.** [The attempt](08-evaluation.md#when-to-refuse) failed on the held-out questions, so task 4.3 starts with that knowledge.
 - **CI turns red, but GitHub still allows the merge** until the check "API, on a real PostgreSQL" is required for `main` in the repository's settings.
-- **Nothing calls the search yet** except the tests. The first address for it is `POST /api/questions` in phase 4.
 
 ### Phase 4. Answers
 
@@ -151,6 +150,13 @@ The interface does not show any of this before phase 6.
 | 4.10 | Test group for follow-ups, compared with the same questions in full | 2 | 4.9 |
 
 **Done when** citation validity is 1.00, refusal metrics pass, no planted instruction is followed in the test set, and the judge agrees with at least 90% of the labels.
+
+**State: built, and waiting for its measurement.** All ten tasks have their code and tests. The line above cannot be ticked yet:
+
+- **No real answer has been measured.** It takes a paid key, [one secret and one click](../evaluation/README.md#answers-from-the-real-model), and about two dollars.
+- **The 100 labels were made by Claude.** Task 4.6 asks for a hand. A person should go through them.
+- **Spring AI is not used for answers.** It loses which sentence a citation belongs to. [ADR 3](adr/0003-api-citations.md) has the finding.
+- **Rewriting follow-ups may not pay.** The reader's own words already find [almost as much](08-evaluation.md#follow-ups).
 
 ### Phase 5. Research
 
@@ -260,7 +266,7 @@ Yellow tasks carry the most uncertainty. Three pieces can start early and shorte
 | --- | --- | --- | --- | --- |
 | PDF positions are wrong, so the stroke lands on the wrong lines | High | High | Task 2.3 gets the most time. Fall back to highlighting the whole page section | Highlights off by a line in the demo files |
 | The local re-ranker is too slow without a GPU | Medium | Medium | Smaller model, fewer candidates, or a model-based one | Over 400 ms for 20 passages in 3.5 |
-| Spring AI does not expose what citations need | Medium | Medium | Call the Anthropic Java SDK directly behind the same interface | Result of 4.1 |
+| Spring AI does not expose what citations need. *Happened* | Medium | Medium | Call the Anthropic Java SDK directly behind the same interface. *Done* | Result of 4.1 |
 | A policy mistake opens a path between organisations | Low | Very high | Restrictive policies, foreign keys with `org_id`, T11 on every pull request | Any crossed row in a test |
 | A person differs between Keycloak and our tables | Medium | Medium | Our table decides. A nightly check lists the differences | An invited person who cannot get in |
 | Research costs more than it gives | Medium | Medium | Step limit, decision in 5.5, mode stays off if it does not win | Coverage equal to one search |

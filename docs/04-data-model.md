@@ -8,6 +8,7 @@ erDiagram
   ORGANISATION ||--o{ READER_GROUP : has
   ORGANISATION ||--o{ DOCUMENT : keeps
   ORGANISATION ||--o{ USAGE_MONTH : spends
+  ORGANISATION ||--o{ USAGE_RESERVATION : "sets aside"
   ORGANISATION ||--|| SEARCH_SETTINGS : uses
   APP_USER ||--o{ USER_ROLE : holds
   APP_USER ||--o{ DOCUMENT : owns
@@ -30,7 +31,8 @@ erDiagram
   QUESTION_RUN ||--o{ RUN_HIT : ranked
   QUESTION_RUN ||--o{ CLAIM : answered
   PASSAGE ||--o{ RUN_HIT : "appears in"
-  PASSAGE ||--o{ CLAIM : supports
+  CLAIM ||--|{ CLAIM_SOURCE : "rests on"
+  PASSAGE |o--o{ CLAIM_SOURCE : supports
 
   ORGANISATION {
     uuid id PK
@@ -152,22 +154,34 @@ erDiagram
     uuid follows_id FK "an earlier question of the same reader"
     text question
     text searched_as "set when a follow-up was rewritten"
-    text outcome "answered, quoted, refused, failed"
+    text outcome "answered, quoted, refused, stopped, failed"
+    text because "why it was quoted: unavailable, limit"
     text config_hash
+    numeric cost
   }
   RUN_HIT {
     uuid run_id FK
     uuid passage_id FK
-    text stage "meaning, words, merged, reranked"
+    text step "meaning, words, merged, reranked"
     int rank
     real score
   }
   CLAIM {
     uuid run_id FK
     int position
-    text body
+    text mode "written, quoted"
+    text body "empty when a document behind it is deleted"
+  }
+  CLAIM_SOURCE {
+    uuid run_id FK
+    int position
     uuid passage_id FK "empty when the document is deleted"
     text source "title, page and version"
+  }
+  USAGE_RESERVATION {
+    uuid id PK
+    uuid org_id FK
+    numeric cost "the most a call can cost"
   }
 ```
 

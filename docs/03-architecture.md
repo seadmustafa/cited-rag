@@ -95,6 +95,8 @@ flowchart TB
   http --> audit
   answer --> retrieval
   answer --> usage
+  answer --> access
+  answer --> audit
   retrieval --> access
   retrieval --> models
   ingest --> models
@@ -114,13 +116,13 @@ flowchart TB
 | Module | Public interface | Hides |
 | --- | --- | --- |
 | `access` | `Actor`, `withActor(work)`, people, documents and organisations | How a person's organisation and groups reach the database session |
-| `audit` | `record(kind, text)`, `visible(…)` | Storage. There is no update or delete |
-| `usage` | `reserve(org, tokens)`, `settle(actual)` | Counting, prices, monthly reset |
+| `audit` | `record(kind, text, result, sources)`, `visible(…)` | Storage. There is no update or delete |
+| `usage` | `reserve(model, atMost)`, `settle(reservation, used)` | Counting, prices, the month, reservations that were never settled |
 | `research` | `investigate(question)` returning a stream of events | Planner, follow-up rules, step limit |
 | `ingestion` | `Uploads`, `Library`: submit a file, follow the job, read a page, delete | Parsers, splitting rules, embeddings, file store, worker |
 | `models` | `question(text)`, `passages(texts)`, `scores(question, passages)` | Model files, tokenizer, batches |
 | `retrieval` | `retrieve(question)` returning a `Trace` | SQL, fusion, re-ranker |
-| `answer` | `ask(question)` returning a stream of events | Prompt, model, citation mapping |
+| `answer` | `ask(question, follows)`, then `follow(stop, listener)` | Prompts, model, citation mapping, what is stored |
 | `evaluation` | `run(set, settings)`, `gate(result)` | Metrics, reports, the review queue |
 | `web` | HTTP | Nothing depends on it |
 
@@ -314,15 +316,15 @@ sequenceDiagram
 | File store | Versity S3 Gateway on a folder | The S3 interface in one small container. Any S3 service can replace it. See [ADR 11](adr/0011-file-store.md) |
 | Reading files | PDFBox, Apache POI, commonmark | Give positions, styles and structure. No service needed |
 | Re-ranker | `ms-marco-MiniLM-L6-v2`, ONNX, 8 bit | Chosen by test from four. Runs locally. See [ADR 4](adr/0004-reranker-by-measurement.md) |
-| Answers | Claude, with citations turned on | The API returns [valid pointers to the given documents](https://platform.claude.com/docs/en/build-with-claude/citations). See [ADR 3](adr/0003-api-citations.md) |
+| Answers | Claude Opus 5.6 through Anthropic's Java SDK, with citations turned on | The API returns [valid pointers to the given documents](https://platform.claude.com/docs/en/build-with-claude/citations). See [ADR 3](adr/0003-api-citations.md) |
 | Sign-in | Keycloak 26.8, one realm with organisations | Passwords, resets, invitations and later single sign-on, without writing them. See [ADR 9](adr/0009-keycloak-for-sign-in.md) |
 | Frontend | React, TypeScript, Vite | Already in use in the prototype |
 | Contract | OpenAPI 3.1 | [Draft](api/openapi.yaml), used to generate the web client's types |
 | Tests | JUnit, Testcontainers, Vitest, Playwright | Permission rules need a real PostgreSQL, not a mock |
 
-Versions were the latest stable ones on 31 December 2026, when phase 1 was built: Spring Boot 4.2.1, Spring Modulith 2.2.0, PostgreSQL 18. Phase 2 added Spring AI 2.1.1, of which only the embedding interface is used so far.
+Versions were the latest stable ones on 31 December 2026, when phase 1 was built: Spring Boot 4.2.1, Spring Modulith 2.2.0, PostgreSQL 18. Phase 2 added Spring AI 2.1.1, of which only the embedding interface is used. Phase 4 added Anthropic's Java SDK 3.27.0.
 
-**What Spring AI does not cover.** Its documentation lists [one document joiner, which concatenates](https://docs.spring.io/spring-ai/reference/rag/modules.html), and no keyword or hybrid retriever. So this project writes its own `DocumentRetriever` in SQL and its own fusion step, behind Spring AI's interfaces.
+**What Spring AI does not cover.** It reads Claude's citations, but returns them as one list for the whole answer, without the sentence each belongs to. That link is the point of this project, so answers use [Anthropic's own SDK](adr/0003-api-citations.md). Its documentation lists [one document joiner, which concatenates](https://docs.spring.io/spring-ai/reference/rag/modules.html), and no keyword or hybrid retriever. So this project writes its own `DocumentRetriever` in SQL and its own fusion step, behind Spring AI's interfaces.
 
 ## Deployment
 

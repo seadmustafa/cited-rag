@@ -8,6 +8,7 @@ const ask = (...args) => {
   const status = Number(stdout.slice(0, 3));
   if (!status) throw new Error(stderr);
   const json = stdout.slice(stdout.indexOf('\n') + 1);
+  if (json.startsWith('event:')) return { status, body: json.split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5))) };
   return { status, body: json.trim() ? JSON.parse(json) : null };
 };
 let failed = 0;
@@ -67,6 +68,17 @@ check('and its table is one passage with a place on the page', page.body?.passag
 check('Ines cannot open it', ask(ines, `/api/documents/${added.documentId}/pages/2`).status, 404);
 check('Tomas deletes it', ask(tomas, `/api/documents/${added.documentId}`, 'DELETE').status, 204);
 check('and it is gone', ask(tomas, `/api/documents/${added.documentId}/pages/2`).status, 404);
+
+const question = (who, text) => ask(who, '/api/questions', 'POST', JSON.stringify({ question: text })).body;
+const last = (events) => events.at(-1);
+// Without a key for Claude the answer is a quote, and with one it is written. Both have sources.
+const sprinklers = question(ines, 'How often are the car deck sprinklers tested?');
+check('Ines asks a question and follows the search', sprinklers.slice(0, 5).map((e) => e.type), ['scope', 'meaning', 'words', 'merged', 'reranked']);
+check('The answer has a source', [['answered', 'quoted'].includes(last(sprinklers).outcome), /seven days/i.test(sprinklers.find((e) => e.type === 'claim')?.text), sprinklers.filter((e) => e.type === 'claim').every((e) => e.passageIds.length > 0)], [true, true, true]);
+const leos = question(leo, 'How often are the car deck sprinklers tested?');
+check('Leo asks the same and gets nothing from the other organisation', leos.find((e) => e.type === 'reranked').kept.some((id) => sprinklers.find((e) => e.type === 'merged').hits.some((h) => h.passageId === id)), false);
+check('The auditor sees what Ines asked', ask('jonas@halden.example', '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', 'How often are the car deck sprinklers tested?']]);
+check('Mira sees only that she asked', ask(mira, '/api/audit?kind=question&limit=1').body.map((e) => [e.actor, e.text]), [['Ines Dahl', null]]);
 
 check('Without a token there is no answer', (await fetch(`${process.env.API_URL ?? 'http://localhost:8080'}/api/me`)).status, 401);
 process.exit(failed ? 1 : 0);

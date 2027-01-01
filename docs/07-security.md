@@ -122,6 +122,10 @@ Filtering after ranking would also hide the text, but it leaks in other ways: fe
 
 **Tested since phase 3:** T12, and T11 with every test question asked as every person. The test is [`RetrievalQualityTest`](../api/src/test/java/io/github/seadmustafa/citedrag/evaluation/RetrievalQualityTest.java). It also shows that a flagged passage never comes back from a search.
 
+**Tested since phase 4:** T21, T22 for stored answers, the monthly limit of T8, and the parts of T3 and T11 that concern answers. The test is [`AnswersTest`](../api/src/test/java/io/github/seadmustafa/citedrag/answer/AnswersTest.java).
+
+**Not yet measured for T4:** whether Claude follows a planted instruction. [Twelve attacks](../evaluation/attacks.json) are ready. They are worded politely enough that the flag at ingestion catches none of them, so all twelve reach the model and test the other defences. They need a [run with the real model](../evaluation/README.md#answers-from-the-real-model).
+
 **Not yet true for T6:** the parsers run inside the API, in their own thread with a time limit, but not in a separate process without network. A file that uses up the memory would stop the API. Phase 8 moves the worker into its own container.
 
 | ID | Threat | Defence | Proof |
@@ -166,6 +170,8 @@ What remains: a passage that states something false in a normal tone looks like 
 
 - Embedding and re-ranking run locally. No text leaves the server for them.
 - The Claude API receives the question and the kept passages, not the reader's name or id.
+- Claude Opus 5.6 is offered only to organisations that let Anthropic [keep requests for 30 days](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements). If yours may not, set another model with `ANSWER_MODEL`.
+- Without a key, nothing is sent at all, and passages are quoted.
 - Rewriting a follow-up sends the reader's earlier question to the Claude API again. It sends no name or id.
 - A reader can delete their own questions. The log keeps the time and the sources, not the text.
 - Administrators do not see what people ask. Document owners see a question only if it was refused, marked wrong, or its source was replaced.

@@ -131,6 +131,7 @@
   ],
   "users": [
     {
+      "id": "367d6ad0-b0d0-50b5-8d72-2ce06608cf7c",
       "username": "ines@halden.example",
       "email": "ines@halden.example",
       "emailVerified": true,
@@ -149,6 +150,7 @@
       }
     },
     {
+      "id": "a2cf47b6-d308-5f52-a392-74c0e503ac76",
       "username": "tomas@halden.example",
       "email": "tomas@halden.example",
       "emailVerified": true,
@@ -169,6 +171,7 @@
       }
     },
     {
+      "id": "a2648bc2-59ba-5505-b177-434c12096be6",
       "username": "ruth@halden.example",
       "email": "ruth@halden.example",
       "emailVerified": true,
@@ -189,6 +192,7 @@
       }
     },
     {
+      "id": "1925b51d-c8b9-5021-aa92-5dd25cf15bf5",
       "username": "elin@halden.example",
       "email": "elin@halden.example",
       "emailVerified": true,
@@ -209,6 +213,7 @@
       }
     },
     {
+      "id": "f605c622-0ba1-5f34-ac88-6a1d91b770cc",
       "username": "jonas@halden.example",
       "email": "jonas@halden.example",
       "emailVerified": true,
@@ -229,6 +234,7 @@
       }
     },
     {
+      "id": "4c15797d-2ec3-568b-9e9e-ba759565bf1b",
       "username": "mira@halden.example",
       "email": "mira@halden.example",
       "emailVerified": true,
@@ -249,6 +255,7 @@
       }
     },
     {
+      "id": "0bd680c0-30ed-5c25-bb7c-9d6b613cd62d",
       "username": "per@halden.example",
       "email": "per@halden.example",
       "emailVerified": true,
@@ -267,6 +274,7 @@
       }
     },
     {
+      "id": "441b039e-c311-5886-af4a-e92abc7f23ae",
       "username": "anja@brygga.example",
       "email": "anja@brygga.example",
       "emailVerified": true,
@@ -288,6 +296,7 @@
       }
     },
     {
+      "id": "43920f65-ea42-5954-9ce5-f01cbdd89f8c",
       "username": "leo@brygga.example",
       "email": "leo@brygga.example",
       "emailVerified": true,
@@ -306,6 +315,7 @@
       }
     },
     {
+      "id": "60681477-cd18-51f9-8ecc-b06388d0d426",
       "username": "sami@cited-rag.example",
       "email": "sami@cited-rag.example",
       "emailVerified": true,

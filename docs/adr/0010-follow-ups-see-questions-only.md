@@ -1,6 +1,6 @@
 # ADR 10. A follow-up is rewritten from the reader's questions only
 
-**Status:** proposed
+**Status:** accepted in phase 4. Whether the model call pays for itself is [not measured yet](../08-evaluation.md#follow-ups)
 
 ## Context
 

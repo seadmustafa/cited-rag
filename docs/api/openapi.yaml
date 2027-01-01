@@ -50,6 +50,8 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '402': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/TooMany' }
         '503': { $ref: '#/components/responses/Problem' }
     get:
@@ -604,6 +606,7 @@ components:
       properties:
         type: { const: done }
         outcome: { enum: [answered, quoted, refused] }
+        because: { enum: [unavailable, limit], description: 'Why passages are quoted: the model did not answer, or the organisation reached its monthly limit' }
         tookMs: { type: integer }
     ErrorEvent:
       type: object
