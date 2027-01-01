@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
     "types": "npx --yes openapi-typescript@7.13.0 ../docs/api/openapi.yaml -o src/api/schema.ts",
-    "e2e": "node --test e2e/"
+    "e2e": "node --test 'e2e/*.test.mjs'"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
